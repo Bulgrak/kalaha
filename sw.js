@@ -1,8 +1,11 @@
 // Keeps the files of the page on the device, so that it opens without a connection. (The game's data is kept by
-// js/store.js.) A new version is fetched in the background and used from the next start on, all files together.
+// js/store.js.) A new version is fetched in the background, all files together, and takes over at once. Otherwise it
+// would wait until nobody uses the old one any more, and on a phone, a page that was left is only asleep. A page that
+// is open then goes on with what it has. The computer player is the only part that it loads later, and
+// js/kalaha/think.js can do without.
 
 // Has to change with every change to one of the files. The tests say so, and what it should be.
-const VERSION = 'cd70eb6fb06b';
+const VERSION = 'cb1b8a266961';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
@@ -17,7 +20,7 @@ const PREFIX = 'strategispil-', CACHE = PREFIX + VERSION;
 
 self.addEventListener('install', (event) => {
   const fresh = FILES.map((file) => new Request(file, { cache: 'reload' }));
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)));
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

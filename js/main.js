@@ -252,7 +252,16 @@ addEventListener('keydown', ({ key, repeat, ctrlKey, altKey, metaKey }) => {
 async function keepPage() {
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
   if (framed || !('serviceWorker' in navigator) || (local && location.search !== '?offline')) return;
-  try { await navigator.serviceWorker.register('sw.js'); } catch (error) { console.error(error); }
+  // When a new version has taken over, the page shows it at once, unless somebody has touched it since it was opened.
+  // Then it is there at the next start.
+  let used = false;
+  for (const what of ['pointerdown', 'keydown']) addEventListener(what, () => { used = true; });
+  const { serviceWorker } = navigator;
+  serviceWorker.addEventListener('controllerchange', () => { if (!used) location.reload(); });
+  try {
+    const kept = await serviceWorker.register('sw.js');
+    kept.update().catch(() => {});                                               // there may be no connection
+  } catch (error) { console.error(error); }
 }
 
 show('opening');
