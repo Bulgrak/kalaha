@@ -2,7 +2,7 @@
 // js/store.js.) A new version is fetched in the background and used from the next start on, all files together.
 
 // Has to change with every change to one of the files. The tests say so, and what it should be.
-const VERSION = 'a8d6c9f4c26e';
+const VERSION = 'cd70eb6fb06b';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
