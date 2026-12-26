@@ -1,0 +1,131 @@
+// One of the figures behind the board. It is always in one of its poses, and goes from one to another with an
+// animation. What it can do is in the game's data: each of its behaviours has animations for some of the poses.
+
+import { below, byWeight, oneOf } from './chance.js';
+import { covers } from './stage.js';
+
+export class Figure {
+  // place: { shift: [x, y], shape }, from a scene. kind: its numbers, see FIGURES in kalaha/scenes.js.
+  constructor({ data, clock, sound }, { shift, shape }, kind) {
+    Object.assign(this, { data, clock, sound, shift, shape, pose: kind.pose });
+    this.ways = readWays(data.table('TLP ', kind.animations));
+    this.changes = readChanges(data.table('TTR ', kind.animations));
+    // What it does by itself every now and then. The first one is blinking.
+    this.habits = data.records('TRR ', kind.tables, 7)
+      .map(([, loud, behaviour, least, more]) => ({ loud: loud === 1, behaviour, least, more }));
+    // What it says when it is clicked and has nothing else to say.
+    this.answers = data.records('TRC ', kind.tables, 5).map(([weight, , , behaviour]) => ({ weight, behaviour }));
+    this.busy = null;         // what it is doing: { pose at the end, timer, sounds, done }
+    this.rest();
+  }
+
+  // Nearly every animation begins and ends with the picture of its pose at rest. The first picture of blinking is
+  // that picture. Where there is no blinking (when the hyena holds up a sign), the last picture stays.
+  rest() {
+    const way = (this.ways.get(this.habits[0].behaviour) || []).find(({ from }) => from === this.pose);
+    if (way) this.shown = this.data.animation(way.animations[0].number)[0].parts;
+  }
+
+  // Does something, and calls done() after it. choice: which of the animations to take, where that isn't left to
+  // chance. cue() is called at the word that others wait for.
+  perform(behaviour, { choice, cue = () => {}, done = () => {} } = {}) {
+    this.finish();
+    const all = this.ways.get(behaviour);
+    if (!all) { done(); return; }           // some behaviours mean: do nothing
+    const here = all.filter(({ from }) => from === this.pose), way = oneOf(here.length ? here : all);
+    const chosen = way.animations[choice] || byWeight(way.animations, ({ weight }) => weight);
+    const numbers = [chosen.number], change = this.changes.get(this.pose + '>' + way.from);
+    if (!here.length && change) numbers.unshift(oneOf(change));
+    const frames = numbers.flatMap((number) => this.data.animation(number));
+    this.busy = { pose: way.to, sounds: [], done, timer: null };
+    this.show(frames, 0, cue);
+  }
+
+  // Whether it can do something without changing its pose first.
+  can(behaviour) { return (this.ways.get(behaviour) || []).some(({ from }) => from === this.pose); }
+
+  show(frames, i, cue) {
+    const { busy } = this;
+    if (i === frames.length) { this.finish(); return; }
+    const { ms, sound, parts } = frames[i];
+    this.shown = parts;
+    if (sound) busy.sounds.push(this.sound.play(sound));
+    busy.timer = this.clock.after(ms, () => this.show(frames, i + 1, cue));
+    if (frames[i].cue) cue();
+  }
+
+  // Ends what it is doing, also when that isn't over yet.
+  finish() {
+    const { busy } = this;
+    if (!busy) return;
+    this.busy = null;
+    busy.timer();
+    for (const sound of busy.sounds) sound.stop();
+    this.pose = busy.pose;
+    this.rest();
+    busy.done();
+  }
+
+  // The pictures to draw now, from back to front.
+  parts() {
+    const [x, y] = this.shift;
+    return this.shown.map((part) => ({ picture: part.picture, x: part.x + x, y: part.y + y }));
+  }
+
+  covers(x, y) { return (this.shape ? [this.shape] : this.parts()).some((part) => covers(this.data, part, x, y)); }
+}
+
+// The numbers of all animations of a figure.
+export function animationsOf(data, { animations }) {
+  const ways = [...readWays(data.table('TLP ', animations)).values()].flat();
+  return [
+    ...ways.flatMap((way) => way.animations.map(({ number }) => number)),
+    ...[...readChanges(data.table('TTR ', animations)).values()].flat(),
+  ];
+}
+
+// { behaviour: [{ from, to, animations: [{ weight, number }] }] }: from which pose to which.
+function readWays(table) {
+  const ways = new Map();
+  let at = 1;
+  for (let i = 0; i < table[0]; i++) {
+    const [behaviour, from, to, count] = table.slice(at, at + 4), animations = [];
+    at += 4;
+    for (let k = 0; k < count; k++, at += 2) animations.push({ weight: table[at], number: table[at + 1] });
+    if (!ways.has(behaviour)) ways.set(behaviour, []);
+    ways.get(behaviour).push({ from, to, animations });
+  }
+  return ways;
+}
+
+// 'from>to': the animations that change the pose.
+function readChanges(table) {
+  const changes = new Map();
+  let at = 1;
+  for (let i = 0; i < table[0]; i++) {
+    const [from, to, count] = table.slice(at, at + 3);
+    at += 3;
+    changes.set(from + '>' + to, table.slice(at, at + count));
+    at += count;
+  }
+  return changes;
+}
+
+// Lets a figure follow its habits. mayStart(loud) says whether it can do something now, with sound or without.
+export class Habits {
+  constructor(clock, figure, mayStart) {
+    this.timers = figure.habits.map((habit) => {
+      let off = null;
+      const wait = () => {
+        off = clock.after(habit.least + below(habit.more + 1), () => {
+          if (!figure.busy && figure.can(habit.behaviour) && mayStart(habit.loud)) figure.perform(habit.behaviour);
+          wait();
+        });
+      };
+      wait();
+      return () => off();
+    });
+  }
+
+  stop() { this.timers.forEach((off) => off()); }
+}

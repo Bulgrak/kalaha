@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <title>Kalaha – Strategispil fra hele Verden</title>
+  <!-- For the search on claude.ai, where the page can be published as an artifact. -->
+  <meta name="claude:search" content="A web version of Kalaha (Mancala), one of the board games on the Danish CD-ROM Strategispil fra hele Verden (Strategy Games of the World, 1996). The player adds an image of their own CD once, then plays with a finger, the mouse or the keys, against the computer or for two, on ten levels. A hyena gives hints, a boy on the savannah is the opponent, and stones fly between the holes of a clay board. The page is in Danish and has nothing from the CD in it.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Kalaha fra 1996 i browseren, med billeder og lyde fra din egen cd.">
+  <meta name="theme-color" content="#140c06">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Strategispil">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <!-- data-when: in which states of the page something is shown. See main.js. -->
+  <div id="space"><canvas id="picture" data-when="ready playing" role="img" aria-label="Kalaha" hidden></canvas></div>
+
+  <main id="start" data-when="opening cd copying ready">
+    <div class="slab">
+      <header>
+        <img src="icons/icon.svg" alt="" width="72" height="72">
+        <h1>Kalaha</h1>
+        <p>Strategispil fra hele Verden</p>
+      </header>
+      <div>
+        <div data-when="cd" hidden>
+          <p>Spillet bruger billeder og lyde fra din egen cd. Vælg en kopi af cd'en (en .iso-fil), eller filen
+            <b>TOUCAN.ELF</b> i cd'ens mappe <b>DATA</b>.
+            <span id="once">Det skal kun gøres én gang, og filen bliver på din enhed.</span></p>
+          <p class="tip" id="install" hidden></p>
+          <label class="button">Vælg fil<input type="file" id="file"></label>
+        </div>
+        <div data-when="copying" hidden>
+          <p>Kopierer spillets data til enheden …</p>
+          <progress id="progress" max="1" value="0" aria-label="Kopierer"></progress>
+        </div>
+        <div data-when="ready" hidden>
+          <button class="button" id="play">Spil Kalaha</button>
+          <p class="upright">Hold telefonen på tværs, så bliver spillet større.</p>
+          <p class="links">
+            <button id="fullscreen" hidden>Fuld skærm</button>
+            <button id="remove">Fjern cd'ens data</button>
+          </p>
+        </div>
+        <p id="problem" role="alert"></p>
+        <p id="sizes" hidden></p>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="rules" class="slab" aria-labelledby="rules-title">
+    <h2 id="rules-title">Sådan spiller du</h2>
+    <p>Det gælder om at samle flest sten i dit store hul. Det er det til højre. Du har også de seks små huller
+      forneden.</p>
+    <ul>
+      <li>Når det er din tur, trykker du på et af dine små huller. Stenene bliver lagt én for én i de næste huller,
+        mod uret. Dit eget store hul får også en, men modstanderens bliver sprunget over.</li>
+      <li>Ender den sidste sten i dit store hul, får du <b>en tur til</b>.</li>
+      <li>Ender den i et af dine egne huller, som var tomt, <b>fanger</b> du stenene i hullet overfor. De kommer over i
+        dit store hul sammen med den sidste sten.</li>
+      <li>Spillet er slut, når en af jer ikke har flere sten i sine små huller. Den anden får de sten, der ligger
+        tilbage i hans egne.</li>
+    </ul>
+    <p>Vinder du to gange i træk, eller to ud af tre, kommer du til næste niveau.</p>
+    <h3>Knapperne</h3>
+    <dl>
+      <dt>Hånden</dt><dd>Stop. Et spil, du er i gang med, kan gemmes.</dd>
+      <dt>◄ og ►</dt><dd>Tag et træk tilbage, eller spil det igen.</dd>
+      <dt>Løberen</dt><dd>Et nyt spil. Her vælger du også niveau og antal sten.</dd>
+      <dt>Tæller</dt><dd>Viser, hvor mange sten der er i de store huller.</dd>
+    </dl>
+    <h3>Figurerne</h3>
+    <p>Hyænen er din lærer. Tryk på den, når det er din tur, så giver den dig et råd, hvis den har et. Nogle gange
+      gør den selv opmærksom på det: Den slår armene ud, hopper eller holder sig for øjnene. En ekspert får ingen
+      råd.</p>
+    <p>Den anden er din modstander. Skal han begynde? Tryk på ham før dit første træk.</p>
+    <form method="dialog"><button class="button">Spil videre</button></form>
+  </dialog>
+
+  <dialog id="sure" class="slab" aria-labelledby="sure-title">
+    <h2 id="sure-title">Fjern cd'ens data?</h2>
+    <p>De fylder cirka 50 MB på enheden. Næste gang du vil spille, skal du vælge filen igen. Et gemt spil bliver
+      ikke slettet.</p>
+    <form method="dialog">
+      <button class="button" value="keep">Behold</button>
+      <button class="button" value="remove">Fjern</button>
+    </form>
+  </dialog>
+</body>
+</html>

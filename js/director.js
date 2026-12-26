@@ -1,0 +1,162 @@
+// Decides who says and does what when. The game reports what happens, as events: "the child has captured stones".
+// Tables in the game's data say what may follow each of them: chains of steps, such as "the stones go to the store",
+// "the hyena cheers", "the boy looks angry". The rules below are those of the program from 1996.
+
+import { byWeight } from './chance.js';
+
+// How an event is treated while something else is going on:
+export const MOVE = 1;       // must be seen, in order; it ends all talk
+export const ANSWER = 2;     // to a click: comes at once, and a new answer replaces an old one
+export const TALK = 3;       // is interrupted by an answer, and goes on after it
+
+const ALWAYS = 0x7FFFFFFF;
+
+// The steps in the tables with these numbers.
+export function readSteps(data, numbers) {
+  return numbers.flatMap((number) => data.records('TER ', number, 14)).map((record) => ({
+    event: record[1], weight: record[2], behaviour: record[7],
+    together: record[4] === 1,   // starts while the step before goes on, `delay` ms after its start
+    delay: record[3],
+    loud: record[6] === 1,       // only one step at a time may be loud
+    group: record[9],            // of the steps with the same bit here, only one can be in a chain
+    after: record[10],           // comes only right after this behaviour
+    who: record[11],             // 1: only for beginners, 2: only for experts
+    stage: record[12],           // the place in the chain, as a bit
+  }));
+}
+
+export class Director {
+  // actors: who carries out the behaviours, by the first digits of their numbers: { 300: a figure, 1205: the board }.
+  // They have perform(behaviour, details) and finish(). The board, where steps leave something behind, also has
+  // settle(behaviour, details), which does the same at once. expert(): whether an expert plays.
+  constructor(clock, steps, actors, expert) {
+    Object.assign(this, { clock, steps, actors, expert });
+    this.queue = [];          // events that wait
+    this.chain = null;        // the chain that runs
+    this.interrupted = null;  // a chain that goes on later
+  }
+
+  // Reports an event. details: what the actors need to know, such as the move. opening: a behaviour that comes
+  // before what the tables say.
+  post(event, priority, details = {}, opening = null) { this.queue.push({ event, priority, details, opening }); }
+
+  // Lets somebody do one thing.
+  say(behaviour, priority) { this.post(null, priority, {}, behaviour); }
+
+  get idle() { return !this.chain && !this.interrupted && !this.queue.length; }
+
+  // Whether something that changes the board goes on or is still to come.
+  get moving() {
+    const { chain, queue } = this;
+    const steps = chain && chain.priority === MOVE
+      ? [...chain.running.values(), ...chain.steps.slice(chain.next)] : [];
+    return queue.some(({ priority }) => priority === MOVE) || steps.some((step) => this.actorOf(step).settle);
+  }
+
+  // Whether somebody could do something of their own accord just now.
+  allows(loud) {
+    const running = this.chain ? [...this.chain.running.values()] : [];
+    return running.length < 2 && !(loud && running.some((step) => step.loud));
+  }
+
+  // Has to be called again and again. Starts what is due.
+  tick() {
+    for (;;) {
+      const { chain, queue } = this;
+      if (chain && chain.next === chain.steps.length && !chain.running.size) {
+        this.chain = null;
+      } else if (!chain && this.interrupted) {
+        this.chain = this.interrupted;
+        this.interrupted = null;
+      } else if (queue.some(({ priority }) => priority === ANSWER)) {
+        if (chain) this.interrupt();
+        while (queue[0].priority === MOVE) this.settle(this.begin(queue.shift()));
+        this.chain = this.begin(queue.shift());
+      } else if (queue.length && queue[0].priority === MOVE && !(chain && chain.priority === MOVE)) {
+        if (chain) this.interrupt();
+        this.interrupted = null;
+        this.chain = this.begin(queue.shift());
+      } else if (!chain && queue.length) {
+        this.chain = this.begin(queue.shift());
+      } else if (!chain || !this.advance(chain)) {
+        return;
+      }
+    }
+  }
+
+  // Ends all talk. What changes the board is still carried out, at once.
+  hush() {
+    if (this.chain) this.interrupt();
+    this.interrupted = null;
+    for (const item of this.queue.splice(0)) if (item.priority === MOVE) this.settle(this.begin(item));
+  }
+
+  begin({ event, priority, details, opening }) {
+    return { priority, details, steps: this.plan(event, opening), next: 0, running: new Map(), started: 0, cued: -1 };
+  }
+
+  // Draws the steps of a chain by lot. That is done before it starts.
+  plan(event, opening) {
+    const steps = opening === null ? [] : [{ behaviour: opening, loud: true }], player = this.expert() ? 2 : 1;
+    const own = this.steps.filter((step) => step.event === event);
+    let stage = steps.length, used = steps.length;         // the opening takes the place of the first stage
+    for (;;) {
+      const next = stage ? stage * 2 : 1, there = own.filter((step) => step.stage & next);
+      if (!there.length) return steps;
+      const meant = there.filter(({ who }) => who === 0 || who === player);
+      if (!meant.length) { stage = next; continue; }
+      const last = steps[steps.length - 1];
+      const free = meant.filter((step) => step.weight > 0 && !(step.group & used)
+        && (step.after === ALWAYS || (last && last.behaviour === step.after)));
+      if (!free.length) return steps;
+      const step = byWeight(free, ({ weight }) => weight);
+      steps.push(step);
+      stage = step.stage;
+      used |= step.group;
+    }
+  }
+
+  // Starts the next step of the chain if it is time. Returns whether it did.
+  advance(chain) {
+    const step = chain.steps[chain.next];
+    if (!step || !this.isDue(chain, step)) return false;
+    const actor = this.actorOf(step);
+    chain.next++;
+    chain.started = this.clock.now;
+    chain.running.set(actor, step);
+    actor.perform(step.behaviour, {
+      ...chain.details,
+      // At a cue (somebody says the word that the next step belongs to), the next step comes at once.
+      cue: () => { chain.cued = chain.next; },
+      done: () => { chain.running.delete(actor); },
+    });
+    return true;
+  }
+
+  isDue(chain, step) {
+    const running = [...chain.running.values()];
+    if (chain.running.has(this.actorOf(step))) return false;
+    if (chain.next === 0 || chain.next === chain.cued) return true;
+    if (step.together ? this.clock.now < chain.started + step.delay : running.length) return false;
+    return running.length < 2 && !(step.loud && running.some((other) => other.loud));
+  }
+
+  interrupt() {
+    const { chain } = this;
+    this.chain = null;
+    if (chain.priority === MOVE) this.settle(chain);
+    else for (const actor of [...chain.running.keys()]) actor.finish();
+    if (chain.priority === TALK) this.interrupted = chain;
+  }
+
+  // Carries out the rest of a chain at once. Only what changes the board matters then.
+  settle(chain) {
+    for (const actor of [...chain.running.keys()]) actor.finish();
+    for (const step of chain.steps.slice(chain.next)) {
+      const actor = this.actorOf(step);
+      if (actor.settle) actor.settle(step.behaviour, chain.details);
+    }
+  }
+
+  actorOf({ behaviour }) { return this.actors[Math.floor(behaviour / 1000)]; }
+}
