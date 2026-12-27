@@ -3,6 +3,8 @@
 import { NotTheGame, findGameData } from './cd.js';
 import { Clock } from './clock.js';
 import { GameData } from './gamedata.js';
+import { chooseMove as chooseSquare } from './gomoku/computer.js';
+import { Gomoku, hasGomoku, loadGomoku } from './gomoku/game.js';
 import { chooseHole } from './kalaha/computer.js';
 import { Kalaha, hasKalaha, loadKalaha } from './kalaha/game.js';
 import { Menu, loadMenu } from './menu.js';
@@ -21,6 +23,10 @@ const GAMES = {
   moelle: {
     title: 'Mølle', Game: Moelle, has: hasMoelle, load: loadMoelle, told: {},
     think: thinkWith(new URL('./moelle/computer-worker.js', import.meta.url), chooseMove),
+  },
+  gomoku: {
+    title: 'Go-Moku', Game: Gomoku, has: hasGomoku, load: loadGomoku, told: {},
+    think: thinkWith(new URL('./gomoku/computer-worker.js', import.meta.url), chooseSquare),
   },
   kalaha: {
     title: 'Kalaha', Game: Kalaha, has: hasKalaha, load: loadKalaha, told: {},
@@ -108,7 +114,6 @@ async function openStart(problem) {
 
 function openMenu() {
   page.game = new Menu({
-    data: page.data, games: Object.keys(GAMES),
     choose: (name) => openGame(name).then(() => page.game.begin()).catch(giveUp),
     leave: () => openStart().catch(giveUp),
   });

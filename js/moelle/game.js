@@ -1,8 +1,9 @@
 // A game of Mølle: whose turn it is, what can be done, and what is reported to the director. See ../game.js for what it
 // has in common with the other games, and hand.js for what fingers do.
 
+import { GameByHand } from '../byhand.js';
 import { MOVE, TALK } from '../director.js';
-import { CHILD, Game, OPPONENT, hasGame, loadGame } from '../game.js';
+import { CHILD, OPPONENT, hasGame, loadGame } from '../game.js';
 import { Board, LEAP, PUT, SLIDE } from './board.js';
 import { Hand } from './hand.js';
 import { CHOICES, SAVE } from './panel.js';
@@ -58,7 +59,7 @@ const MOELLE = {
 export const hasMoelle = (data) => hasGame(data, MOELLE);
 export const loadMoelle = (data) => loadGame(data, MOELLE);
 
-export class Moelle extends Game {
+export class Moelle extends GameByHand {
   get kind() { return MOELLE; }
 
   prepare() { this.hand = new Hand(this); }
@@ -84,7 +85,6 @@ export class Moelle extends Game {
 
   forget() {
     super.forget();
-    this.hand.forget();
     // What is still to come after the last move, see lookForAdvice(): the mill that it has made, { player, mill }, and
     // the teacher's look at it, { move, last }.
     this.newMill = this.unseen = null;
@@ -100,12 +100,6 @@ export class Moelle extends Game {
   }
 
   get waitsFor() { return this.stage === 'two' ? 'two' : this.phase; }
-
-  tick(ms) {
-    super.tick(ms);
-    this.hand.tick();
-    if (this.hand.isBusy) this.quiet = 0;
-  }
 
   // --- the computer and the teacher
 
@@ -224,45 +218,15 @@ export class Moelle extends Game {
     };
   }
 
-  targetOnBoard(x, y, slack) {
-    const figure = this.figureAt(x, y);
-    return figure && !this.hand.hits([x, y], slack) ? { kind: 'figure', name: figure } : { kind: 'board' };
+  // Pieces that can be taken are lit until the next click.
+  press(x, y, slack) {
+    if (!this.panel) this.board.dim();
+    super.press(x, y, slack);
   }
 
-  press(x, y, slack = 0) {
-    const { hand, director, board } = this;
-    if (!this.panel) board.dim();
-    let kind = 'board';
-    if (this.panel || !hand.waitsAt([x, y])) {
-      super.press(x, y, slack);
-      kind = this.panel || this.leaving ? null : this.held.target.kind;
-    }
-    if (kind !== 'board') hand.forget();
-    if (kind !== 'board' && kind !== 'figure') return;
-    // Whatever goes on, a click on the board or on a figure ends it.
-    const isLate = !director.idle || board.isBusy, { last } = this.match || {};
-    const goal = isLate && last && last.to !== null && !board.shows(last.to) ? last.to : null;
-    if (isLate) { director.hush(); board.finish(); }
-    if (kind === 'board') hand.press([x, y], slack, { isLate, goal });
-  }
-
-  move(x, y) { if (this.hand.isBusy) this.hand.move([x, y]); else super.move(x, y); }
-
-  release() {
-    if (!this.hand.isBusy) { super.release(); return; }
-    this.held = null;
-    this.hand.release();
-  }
-
-  cancel() {
-    super.cancel();
-    this.hand.forget();
-  }
-
-  invites(x, y) {
-    if (this.panel) return this.panel.invites(x, y);
-    const { kind } = this.targetAt(x, y);
-    return kind === 'button' || kind === 'figure' || (kind === 'board' && this.hand.invites([x, y]));
+  get goal() {
+    const { last } = this.match || {};
+    return last && last.to !== null && !this.board.shows(last.to) ? last.to : null;
   }
 
   // A click on the board, or a piece that has been put down there, that makes no move. target: what is there, see
@@ -275,6 +239,4 @@ export class Moelle extends Game {
     this.unseen = null;
     if (numbers) this.tellClick(numbers);
   }
-
-  parts() { return [...super.parts(), ...this.hand.parts()]; }
 }

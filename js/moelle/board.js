@@ -1,6 +1,8 @@
 // The pieces on Mølle's board: where each of them is, how they move, and what lights up. The rules (rules.js) say how a
 // move goes. The board shows it when its turn has come (see director.js), so it can be a little behind.
 
+import { Performer } from '../performer.js';
+import { centred } from '../stage.js';
 import { distance, pause, placeOn } from '../ways.js';
 import { KINDS } from './pieces.js';
 import { PIECES } from './rules.js';
@@ -36,11 +38,12 @@ const BARREL = {
   number: { x: 41, y: 422, one: 15068 },
 };
 
-export class Board {
+export class Board extends Performer {
   // expert(): whether pieces jump instead of moving. movable(), takeable(): the places of the pieces that can be moved
   // or taken now. next(): the player whose turn it is. pointTo(button, ms): lets a button of the toolbar light up.
   constructor({ data, clock, sound }, scene, { expert, movable, takeable, next, pointTo }) {
-    Object.assign(this, { data, clock, sound, scene, expert, movable, takeable, next, pointTo });
+    super(clock, BEHAVIOURS, LASTING);
+    Object.assign(this, { data, sound, scene, expert, movable, takeable, next, pointTo });
     this.kind = KINDS[scene.pieces];
     // From back to front. at: a place, PILE or AWAY. home, spot: the points where it lies in the pile, and where it
     // lies now; null if it can't be seen there. step, since: what it is doing. shines: it stays lit.
@@ -54,9 +57,6 @@ export class Board {
     this.held = null;                  // a piece that is being dragged: { piece, spot }
     this.chosen = null;                // a piece that is to go to the place that is tapped next
     this.marked = [];                  // places and pieces that a finger is on
-    this.going = new Set();            // what takes some time: { off, end }
-    this.task = null;                  // what is told when all that is over: { done }
-    this.silent = false;
   }
 
   // Shows a position at once.
@@ -87,52 +87,7 @@ export class Board {
     }
   }
 
-  get isBusy() { return this.going.size > 0; }
-
-  // --- carrying out behaviours, for the director
-
-  // details: what the event was about. done() is called at the end.
-  perform(behaviour, details) {
-    this.finish();
-    this.task = { done: details.done || (() => {}) };
-    const what = BEHAVIOURS[behaviour];
-    if (what) this[what](details);
-    if (!this.isBusy) this.complete();
-  }
-
-  // The same at once and without a sound, if it leaves something behind.
-  settle(behaviour, details) {
-    if (!LASTING.includes(BEHAVIOURS[behaviour])) return;
-    this.silent = true;
-    this.perform(behaviour, { ...details, done: null });
-    this.finish();
-    this.silent = false;
-  }
-
-  // Brings what is going on to its end.
-  finish() {
-    for (const one of [...this.going]) this.over(one, true);
-    if (this.task) this.complete();
-  }
-
-  complete() {
-    const { task } = this;
-    this.task = null;
-    if (task) task.done();
-  }
-
-  // Something that takes ms milliseconds. end(cut) is called then, or earlier when it is cut short.
-  last(ms, end) {
-    const one = { end };
-    one.off = this.clock.after(ms, () => { this.over(one, false); if (!this.isBusy) this.complete(); });
-    this.going.add(one);
-  }
-
-  over(one, cut) {
-    this.going.delete(one);
-    one.off();
-    one.end(cut);
-  }
+  // --- behaviours, see performer.js
 
   // A move: { player, from, to }. byFigure: whether the opponent behind the board makes it.
   move({ move: { player, from, to }, byFigure = false }) {
@@ -271,7 +226,7 @@ export class Board {
       if ((piece.spot || piece.step) && !(held && held.piece === piece)) parts.push(this.draw(piece));
     }
     if (held) parts.push([this.kind.looks[held.piece.player].still, held.spot]);
-    return parts.map((part) => (Array.isArray(part) ? this.centred(...part) : part));
+    return parts.map((part) => (Array.isArray(part) ? centred(this.data, ...part) : part));
   }
 
   // The picture of a piece, and where its middle is.
@@ -281,11 +236,6 @@ export class Board {
     const { pictures, every } = step || { pictures: [shines ? look.bright || look.lit : look.still], every: Infinity };
     const ms = now - since, picture = isLit && !step ? look.lit : pictures[Math.floor(ms / every) % pictures.length];
     return [picture, step ? placeOn([step], ms) : spot];
-  }
-
-  centred(picture, [x, y]) {
-    const { width, height } = this.data.picture(picture);
-    return { picture, x: Math.round(x) - (width >> 1), y: Math.round(y) - (height >> 1) };
   }
 
   barrel() {

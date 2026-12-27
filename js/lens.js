@@ -2,8 +2,12 @@
 
 import { HEIGHT, WIDTH } from './stage.js';
 
-const ZOOM = 3, RADIUS = 96;           // how much larger it shows things, and how large it is, a multiple of that
+export const ZOOM = 3;                 // how much larger it shows things
+const RADIUS = 96;                     // how large it is, a multiple of that
 const APART = 40;                      // between the finger and the glass
+// When a finger gets it: after so many ms, if the next thing that it could mean is so near; or after a quick tap, if
+// that is hardly farther away than the nearest one. Both depend on how far off a finger may be (slack).
+export const STAY = 300, CROWDED = 2.5, UNSURE = 0.7;
 const RINGS = [[4, 0xFF2A4A6A], [1.5, 0xFF7FC4E8]];      // around it: how wide, and the colour (0xAABBGGRR)
 
 export class Lens {

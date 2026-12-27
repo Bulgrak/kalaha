@@ -51,6 +51,12 @@ function same(one, other) {
     && part.x === other[i].x && part.y === other[i].y && part.from === other[i].from);
 }
 
+// The part that draws a picture with its middle at a point.
+export function centred(data, picture, [x, y]) {
+  const { width, height } = data.picture(picture);
+  return { picture, x: Math.round(x) - (width >> 1), y: Math.round(y) - (height >> 1) };
+}
+
 // Whether a picture that is put at x, y has a visible pixel at the point.
 export function covers(data, { picture, x, y }, pointX, pointY) {
   const { width, height, pixels, ...own } = data.picture(picture);

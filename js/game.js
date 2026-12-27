@@ -1,6 +1,6 @@
 // What the games have in common: a board with figures behind it, the choices before a game, taking moves back, the
 // levels, and what is kept for the next time. Everything that happens is reported to the director, who lets the
-// figures and the board show it. The rest of each game is in kalaha/game.js and moelle/game.js.
+// figures and the board show it. The rest is in game.js of each game.
 
 import { ANSWER, Director, MOVE, TALK, readSigns, readSteps } from './director.js';
 import { Figure, Habits, animationsOf } from './figure.js';
@@ -47,7 +47,7 @@ export async function loadGame(data, { figures, others, animations = [] }) {
 
 // A game has to say what it is made of: kind, with
 //   choice: what is chosen before anybody has chosen anything, { level, expert, ... }
-//   sceneOf(level), figures: see scenes.js of each game
+//   sceneOf(level, choice), figures: see scenes.js of each game
 //   board, boardTables: the first digits of the board's behaviours, and the first of its tables (one for each level)
 //   events: like EVENTS above
 //   waits: if nothing happens for a while, somebody says something: { stage: [[ms, event], ...] }, by the time since
@@ -93,7 +93,7 @@ export class Game {
 
   // Prepares the scene of a level. The figures go on with what they do if it is the same as before.
   enter(level) {
-    const { data, clock, sound, kind } = this, scene = kind.sceneOf(level);
+    const { data, clock, sound, kind } = this, scene = kind.sceneOf(level, this.match || this.choice);
     if (this.director) this.director.hush();
     if (scene !== this.scene) {
       this.stop();

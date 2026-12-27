@@ -2,11 +2,11 @@
 <html lang="da">
 <head>
   <meta charset="utf-8">
-  <title>Mølle og Kalaha – Strategispil fra hele Verden</title>
+  <title>Mølle, Go-Moku og Kalaha – Strategispil fra hele Verden</title>
   <!-- For the search on claude.ai, where the page can be published as an artifact. -->
-  <meta name="claude:search" content="A web version of two board games on the Danish CD-ROM Strategispil fra hele Verden (Strategy Games of the World, 1996): Mølle (Nine Men's Morris, Mill) and Kalaha (Mancala). The player adds an image of their own CD once, then plays with a finger or the mouse, against the computer or for two, on ten levels. A seagull and a hyena give hints. A woman in a village, a Viking on his ship and a boy on the savannah are among the opponents. The page is in Danish and has nothing from the CD in it.">
+  <meta name="claude:search" content="A web version of the three board games on the Danish CD-ROM Strategispil fra hele Verden (Strategy Games of the World, 1996): Mølle (Nine Men's Morris, Mill), Go-Moku (Gomoku, Five in a Row) and Kalaha (Mancala). The player adds an image of their own CD once, then plays with a finger or the mouse, against the computer or for two, on ten levels. A seagull, a monkey and a hyena give hints. A woman in a village, a Viking on his ship, a samurai, a geisha, a dragon and a boy on the savannah are among the opponents. The page is in Danish and has nothing from the CD in it.">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Mølle og Kalaha fra 1996 i browseren, med billeder og lyde fra din egen cd.">
+  <meta name="description" content="Mølle, Go-Moku og Kalaha fra 1996 i browseren, med billeder og lyde fra din egen cd.">
   <meta name="theme-color" content="#140c06">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Strategispil">
@@ -29,8 +29,8 @@
       </header>
       <div>
         <div data-when="cd" hidden>
-          <p>Spil Mølle og Kalaha med billeder og lyde fra din egen cd. Vælg en kopi af cd'en (en .iso-fil), eller
-            filen <b>TOUCAN.ELF</b> i cd'ens mappe <b>DATA</b>.
+          <p>Spil Mølle, Go-Moku og Kalaha med billeder og lyde fra din egen cd. Vælg en kopi af cd'en (en
+            .iso-fil), eller filen <b>TOUCAN.ELF</b> i cd'ens mappe <b>DATA</b>.
             <span id="once">Det skal kun gøres én gang, og filen bliver på din enhed.</span></p>
           <p class="tip" id="install" hidden></p>
           <label class="button">Vælg fil<input type="file" id="file"></label>
@@ -73,6 +73,20 @@
       <p>Ligger punkterne for tæt til din finger? Lad den blive på brættet et øjeblik, så kommer der et
         forstørrelsesglas.</p>
     </div>
+    <div data-game="gomoku">
+      <p>Det gælder om at få fem af dine sten på stribe: vandret, lodret eller skråt.</p>
+      <ul>
+        <li>I sætter på skift en sten i et frit felt. Tryk på feltet. Du kan også trykke et andet sted på brættet og
+          trække stenen derhen, før du slipper.</li>
+        <li>Stenene bliver liggende, til spillet er slut. Ingen kan tage dem.</li>
+        <li>Den, der først har <b>fem på stribe</b>, har vundet. Flere end fem tæller også.</li>
+        <li>Er brættet fuldt, uden at det er lykkedes for nogen, er spillet uafgjort.</li>
+      </ul>
+      <p>Hold øje med rækker på tre, som er frie i begge ender. Bliver de til fire, kan de ikke stoppes mere.</p>
+      <p>Ligger felterne for tæt til din finger? Lad den blive på brættet et øjeblik, så kommer der et
+        forstørrelsesglas. Det kommer også, hvis du trykker midt imellem to felter. Tryk så på det rigtige i
+        glasset.</p>
+    </div>
     <div data-game="kalaha">
       <p>Det gælder om at samle flest sten i dit store hul. Det er det til højre. Du har også de seks små huller
         forneden.</p>
@@ -92,12 +106,16 @@
       <dt>Hånden</dt><dd>Tilbage til menuen. Et spil, du er i gang med, kan gemmes.</dd>
       <dt>◄ og ►</dt><dd>Tag et træk tilbage, eller spil det igen.</dd>
       <dt>Løberen</dt><dd>Et nyt spil. Her vælger du også niveau og
-        <span data-game="moelle">om spring er tilladt</span><span data-game="kalaha">antal sten</span>.</dd>
+        <span data-game="moelle">om spring er tilladt</span><span data-game="gomoku">hvor stort brættet er</span><span
+          data-game="kalaha">antal sten</span>.</dd>
       <dt data-game="kalaha">Tæller</dt><dd data-game="kalaha">Viser, hvor mange sten der er i de store huller.</dd>
     </dl>
     <h3>Figurerne</h3>
     <p data-game="moelle">Mågen er din lærer. Tryk på den, når det er din tur, så giver den dig et råd, hvis den har et.
       Nogle gange gør den selv opmærksom på det ved at løfte en vinge. En ekspert får ingen råd.</p>
+    <p data-game="gomoku">Aben er din lærer. Tryk på den, når det er din tur, så giver den dig et råd, hvis den har et.
+      Nogle gange gør den selv opmærksom på det: Den vinker, slår armene ud, eller håret rejser sig på den. En ekspert
+      får ingen råd.</p>
     <p data-game="kalaha">Hyænen er din lærer. Tryk på den, når det er din tur, så giver den dig et råd, hvis den har
       et. Nogle gange gør den selv opmærksom på det: Den slår armene ud, hopper eller holder sig for øjnene. En ekspert
       får ingen råd.</p>

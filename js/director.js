@@ -51,8 +51,8 @@ export class Director {
   }
 
   // Reports an event. details: what the actors need to know, such as the move. One of them is for the director:
-  // counted() is called after each step that counts, unless that has been cut short. first: the step to begin with,
-  // instead of one that is drawn by lot.
+  // counted() is called after each step that counts, but not if one of the figures is cut short in it. first: the step
+  // to begin with, instead of one that is drawn by lot.
   post(event, priority, details = {}, first = null) {
     const { queue } = this;
     // After a move or a click, nobody wants to hear any more what was still to be said before it.
@@ -165,8 +165,9 @@ export class Director {
       // At a cue (somebody says the word that the next step belongs to), the next step comes at once.
       cue: () => { chain.cued = chain.next; },
       done: () => {
-        const isOver = chain.running.delete(actor);        // otherwise it was cut short
-        if (isOver && step.counts && chain.details.counted) chain.details.counted();
+        // If it has been cut short, it isn't there any more. What the board does counts all the same.
+        const isDone = chain.running.delete(actor) || actor.settle;
+        if (isDone && step.counts && chain.details.counted) chain.details.counted();
       },
     });
     return true;

@@ -5,7 +5,7 @@
 // goes before what can't. Where two things are too close together to tell which one is meant, a magnifying glass shows
 // them: when the finger stays there for a moment, or after a quick tap. In that case, the next tap chooses.
 
-import { Lens } from '../lens.js';
+import { CROWDED, Lens, STAY, UNSURE } from '../lens.js';
 import { HEIGHT, WIDTH } from '../stage.js';
 import { distance } from '../ways.js';
 import { isOn } from './board.js';
@@ -13,12 +13,8 @@ import { PLACES } from './rules.js';
 
 const REACH = 28;            // how far beside a place or a piece a click still counts, in pixels of the picture
 const ON_IT = 12;            // so near, it counts even if one of the figures is there, too
-const STAY = 300;            // ms after which a finger that stays gets the glass
-const DRAG = 5;              // how far the mouse has to move until a piece follows it
-// For a finger, all depends on how far off it may be (slack): how far it has to move until a piece follows it, how
-// little nearer a place may be than the next one if the glass is to come, and how near the next one has to be if the
-// finger stays.
-const FINGER = { drag: 0.8, unsure: 0.7, crowded: 2.5 };
+// How far the mouse has to move until a piece follows it, and a finger, which depends on how far off it may be (slack).
+const DRAG = 5, DRAG_OF_FINGER = 0.8;
 
 export class Hand {
   // game: see game.js. The hand asks it for options(piece), and tells it what has been done: playMove(move, dropped),
@@ -84,7 +80,7 @@ export class Hand {
     } else if (lens && !glass) {
       this.lens = new Lens(point);
       if (finger.piece && target.piece) finger.piece = target.piece;
-    } else if (finger.piece && distance(point, start) > (slack ? slack * FINGER.drag : DRAG)) {
+    } else if (finger.piece && distance(point, start) > (slack ? slack * DRAG_OF_FINGER : DRAG)) {
       this.pickUp(start);
       return;
     }
@@ -101,7 +97,7 @@ export class Hand {
       if (target && target.good) this.click(target);
     } else if (first && !first.good) {            // it has gone down on something that can't be used
       if (first.place === null || first.place !== goal) this.click(first);
-    } else if (rival && rival.away - target.away < slack * FINGER.unsure) {
+    } else if (rival && rival.away - target.away < slack * UNSURE) {
       this.lens = new Lens(point);
       const shown = this.near(point).filter(({ place }) => isOn(place) && this.lens.shows(board.spotOf(place)));
       board.marked = shown.filter(({ good }) => good).map(({ place, piece }) => piece || place);
@@ -117,7 +113,7 @@ export class Hand {
     const { finger, lens } = this, { clock, board } = this.game;
     if (!finger || !finger.slack) return;
     const { rival } = this.find(finger.point, finger.slack);
-    if (!rival || rival.away > finger.slack * FINGER.crowded) {
+    if (!rival || rival.away > finger.slack * CROWDED) {
       finger.since = clock.now;
       if (board.held) this.lens = null;
     } else if (!lens && clock.now - finger.since >= STAY) {

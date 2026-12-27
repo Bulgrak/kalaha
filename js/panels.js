@@ -45,9 +45,10 @@ export class Panel {
 // The choices before a game. choice: { level, expert, ... }; it is changed by clicks.
 //
 // look also has lamp: { picture, width, height }, a picture that shows a lamp twice side by side, dark and lit; and
-// fields: [{ name, area: [left, top, right, bottom], values, places, marker }]. values: what one can choose there.
-// places: where the lamp of each value is, by its upper left corner. A finger needn't hit it: the nearest one counts.
-// marker: for the level, a picture { picture, width, height } that slides from place to place, instead of lamps.
+// fields: [{ name, area: [left, top, right, bottom], values, places, marker, label }]. values: what one can choose
+// there. places: where the lamp of each value is, by its upper left corner. A finger needn't hit it: the nearest one
+// counts. marker: a picture { picture, width, height } that slides from place to place, instead of lamps. label: where
+// it says what is chosen, { picture, x, y, width }; the picture has all values side by side.
 export class ChoicePanel extends Panel {
   constructor(data, look, choice) {
     super(data, look);
@@ -82,12 +83,14 @@ export class ChoicePanel extends Panel {
 
   parts() {
     const { lamp, choice } = this;
-    return [...super.parts(), ...this.fields.flatMap(({ name, values, places, marker }) => {
+    return [...super.parts(), ...this.fields.flatMap(({ name, values, places, marker, label }) => {
       const chosen = values.indexOf(choice[name]);
-      if (marker) return { picture: marker.picture, x: this.x + places[chosen][0], y: this.y + places[chosen][1] };
-      return places.map(([x, y], i) => ({
-        picture: lamp.picture, x: this.x + x, y: this.y + y, from: i === chosen ? lamp.width : 0, width: lamp.width,
-      }));
+      const part = ({ picture, width }, [x, y], from) => ({ picture, x: this.x + x, y: this.y + y, from, width });
+      return [
+        ...(marker ? [part(marker, places[chosen], 0)]
+          : places.map((place, i) => part(lamp, place, i === chosen ? lamp.width : 0))),
+        ...(label ? [part(label, [label.x, label.y], chosen * label.width)] : []),
+      ];
     })];
   }
 }
