@@ -5,7 +5,7 @@
 // js/think.js can do without.
 
 // Has to change with every change to one of the files. The tests say so, and what it should be.
-const VERSION = '30cc86a0748a';
+const VERSION = 'd3d34c721b80';
 const FILES = [
   './', 'style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',

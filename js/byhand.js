@@ -32,7 +32,7 @@ export class GameByHand extends Game {
     let kind = 'board';
     if (this.panel || !hand.waitsAt([x, y])) {
       super.press(x, y, slack);
-      kind = this.panel || this.leaving ? null : this.held.target.kind;
+      kind = this.panel || this.isAtDoor ? null : this.held.target.kind;
     }
     if (kind !== 'board') hand.forget();
     if (kind !== 'board' && kind !== 'figure') return;

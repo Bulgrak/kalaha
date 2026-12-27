@@ -5,7 +5,7 @@
 import { ANSWER, Director, MOVE, TALK, readSigns, readSteps } from './director.js';
 import { Figure, Habits, animationsOf } from './figure.js';
 import { Noises } from './noises.js';
-import { ChoicePanel, LEVELS, Panel } from './panels.js';
+import { ADVICE, ChoicePanel, LEVELS, Panel } from './panels.js';
 import { Toolbar } from './toolbar.js';
 
 // The players. In a game for two, the child is player 1.
@@ -24,10 +24,9 @@ const EVENTS = {
 const CLICKS_ON_FIGURES = { opponent: 48, teacher: 49 };       // before a game
 
 // What a game needs from the data file: all tables, the animations of its figures with their pictures and sounds,
-// and its other pictures and sounds. kind: { figures, others: [[type, first number, last number]], animations }.
+// and its other pictures and sounds. kind: { figures, choices, others: [[type, first number, last number]],
+// animations }.
 const TABLES = ['PAL ', 'TER ', 'TLP ', 'TTR ', 'TRR ', 'TRC ', 'TCR ', 'teb '];
-
-const PANEL_SOUND = 22031;             // when a panel appears
 
 // Whether the data file has the game in it. (Other CDs from Edmark have a file of the same kind.)
 export function hasGame(data, { figures, others }) {
@@ -36,11 +35,12 @@ export function hasGame(data, { figures, others }) {
 }
 
 // Loads all that a game needs, so that nothing has to wait for it later.
-export async function loadGame(data, { figures, others, animations = [] }) {
+export async function loadGame(data, { figures, choices, others, animations = [] }) {
   await data.loadEntries(TABLES.flatMap((type) => data.numbers(type).map((number) => type + number)));
   const all = [...animations, ...Object.values(figures).flatMap((figure) => animationsOf(data, figure))];
   await data.loadEntries(all.map((number) => 'ANIM' + number));
-  const besides = [...others, ['IMA ', PANEL_SOUND, PANEL_SOUND]].flatMap(([type, first, last]) => data.numbers(type)
+  const ofPanel = [ADVICE, choices.click].map((number) => ['IMA ', number, number]);
+  const besides = [...others, ...ofPanel].flatMap(([type, first, last]) => data.numbers(type)
     .filter((number) => number >= first && number <= last).map((number) => type + number));
   await data.loadEntries([...besides, ...all.flatMap((number) => data.usedBy(number))]);
 }
@@ -58,7 +58,7 @@ export async function loadGame(data, { figures, others, animations = [] }) {
 export class Game {
   // think(...): promises the computer's move, see think.js. memory: { load(), save(value) }. leave(): goes back to
   // where the game has been chosen. showRules(): opens the page with the rules. told: how often each hint has come
-  // since the page was opened; the game counts on in it.
+  // since the page was opened, and choices: whether one has heard what can be chosen. The game goes on with it.
   constructor({ data, clock, sound, think, memory, leave, showRules, told = {} }) {
     Object.assign(this, { data, clock, sound, think, memory, goBack: leave, showRules, told });
     const { choice, results, match } = memory.load() || {};
@@ -68,7 +68,8 @@ export class Game {
     this.toolbar = new Toolbar(this, (button) => this.may(button), this.kind.toolbar);
     this.panel = null;
     this.held = null;            // what is being pressed: { target, on }
-    this.leaving = false;
+    this.welcoming = false;      // while somebody says hello: then the choices come, see begin()
+    this.leaving = false;        // while somebody says goodbye
     this.prepare();
     this.forget();
     this.enter(this.match ? this.match.level : this.choice.level);
@@ -77,12 +78,12 @@ export class Game {
 
   prepare() {}
 
-  // Goes on with the game that was saved, or offers the choices for a new one.
+  // Goes on with the game that was saved. If there is none, somebody says hello first, and then one can choose.
   begin() {
     const { match } = this;
     if (!match) {
       this.tell('noGame');
-      this.openChoices();
+      this.welcoming = true;
     } else if (match.two) {
       this.tell('greetTwo');
       this.tellWhoIsNext(TALK);
@@ -137,12 +138,14 @@ export class Game {
 
   // --- as time goes by
 
-  // Lets ms milliseconds pass.
+  // Lets ms milliseconds pass. While a panel is open, everything stands still.
   tick(ms) {
+    if (this.panel) return;
     this.clock.advance(ms);
     this.director.tick();
-    if (!this.director.idle || this.panel) return;
+    if (!this.director.idle || (this.isAtDoor && [...this.figures.values()].some(({ speaks }) => speaks))) return;
     if (this.leaving) { this.leave(); return; }
+    if (this.welcoming) { this.openChoices(); return; }
     this.lookForAdvice();
     if (this.stage === 'opponent' && this.director.idle) this.letComputerPlay();
     this.wait(ms);
@@ -253,7 +256,12 @@ export class Game {
     this.memory.save({ choice, results, match });
   }
 
-  leave() { this.stop(); this.goBack(); }
+  // Goes back, and nothing is heard of the game any more.
+  leave() {
+    this.stop();
+    this.sound.silence();
+    this.goBack();
+  }
 
   // --- fingers, mouse and keys
 
@@ -316,9 +324,13 @@ export class Game {
     }
   }
 
+  // Whether somebody says hello or goodbye. Then, a click on the board or on a figure only ends that.
+  get isAtDoor() { return this.welcoming || this.leaving; }
+
   click({ kind, name }) {
     if (this.leaving) this.leave();
     else if (kind === 'button') this.use(name);
+    else if (this.welcoming) this.openChoices();
     else if (this.director.moving) return;
     else if (kind === 'place') this.clickPlace(name);
     else if (kind === 'figure') this.clickFigure(name);
@@ -350,35 +362,55 @@ export class Game {
 
   // A button of the toolbar.
   use(button) {
-    const { match, data, kind } = this;
+    const { match, kind } = this;
     switch (button) {
       case 'leave':
-        if (this.isGoing && match.moved) { this.open(new Panel(data, kind.save)); break; }
+        if (this.isGoing && match.moved) { this.open(new Panel(this, kind.save)); break; }
         this.match = null;               // nobody has made a move, so there is nothing to keep
         this.save();
         this.sayGoodbye('leave');
         break;
-      case 'rules': this.showRules(); break;
+      case 'rules':
+        if (this.welcoming) this.finish();
+        this.showRules();
+        break;
       case 'back': this.stepTo(match.past, match.future); break;
       case 'forward': this.stepTo(match.future, match.past); break;
       case 'play': this.openChoices(); break;
     }
   }
 
-  openChoices() { this.open(new ChoicePanel(this.data, this.kind.choices, { ...this.choice })); }
-
-  open(panel) {
-    this.panel = panel;
-    this.sound.play(PANEL_SOUND);
+  openChoices() {
+    const { told } = this, panel = new ChoicePanel(this, this.kind.choices, { ...this.choice });
+    this.open(panel);
+    if (told.choices) return;
+    told.choices = 1;                                         // the first time since the page was opened
+    panel.advise();
   }
 
-  closePanel() { this.panel = null; }
+  open(panel) {
+    this.cancel();                     // it can come by itself while a finger is down
+    this.finish();
+    this.welcoming = false;
+    this.panel = panel;
+  }
+
+  // Ends whatever goes on, even a blink. Nobody goes on talking afterwards.
+  finish() {
+    this.director.hush();
+    for (const one of [this.board, ...this.figures.values()]) one.finish();
+  }
+
+  closePanel() {
+    if (this.panel) this.panel.hush();
+    this.panel = null;
+  }
 
   // A button of the panel.
   choose(button) {
     const { choice } = this.panel;
     if (!button) return;
-    this.panel = null;
+    this.closePanel();
     if (button === 'cancel') return;
     if (choice) {
       this.choice = choice;
@@ -390,8 +422,9 @@ export class Game {
   }
 
   sayGoodbye(event) {
-    this.director.hush();
+    this.finish();
     this.tell(event);
+    this.welcoming = false;
     this.leaving = true;
   }
 

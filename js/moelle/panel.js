@@ -4,7 +4,7 @@
 import { LEVELS } from '../panels.js';
 
 export const CHOICES = {
-  picture: 15044, x: 91, y: 96, high: 26,
+  picture: 15044, x: 91, y: 96, high: 26, click: 15001,
   buttons: [
     { name: 'cancel', picture: 15045, x: 33, y: 247 },
     { name: 'two', picture: 15046, x: 150, y: 247 },

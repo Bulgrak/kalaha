@@ -9,8 +9,14 @@ const STEPS = [
 ];
 const CHANGES = [-1, -1, -1, -1, 2, 4, 6, 8];
 
-// Returns { rate, samples }, with samples from -1 to 1.
-export function decodeWav(bytes) {
+// How long a sound is, in ms.
+export function lengthOfWav(bytes) {
+  const { rate, count } = readWav(bytes);
+  return count / rate * 1000;
+}
+
+// The parts of the file: how many samples a second, how many bytes in a block, how many samples in all, and the data.
+function readWav(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
   const name = (at) => String.fromCharCode(...bytes.subarray(at, at + 4));
   let rate = 0, block = 0, count = Infinity, data = null;
@@ -28,9 +34,13 @@ export function decodeWav(bytes) {
     at = start + length + (length & 1);
   }
   if (!data || !block) throw new Error('Not a sound');
-
   const blocks = Math.ceil(data.length / block);
-  const samples = new Float32Array(Math.min(count, data.length * 2 - blocks * 7));   // 4 bytes make 1 sample
+  return { rate, block, count: Math.min(count, data.length * 2 - blocks * 7), data };     // 4 bytes make 1 sample
+}
+
+// Returns { rate, samples }, with samples from -1 to 1.
+export function decodeWav(bytes) {
+  const { rate, block, count, data } = readWav(bytes), samples = new Float32Array(count);
   let to = 0;
   for (let at = 0; at + 4 <= data.length; at += block) {
     let value = (data[at] | data[at + 1] << 8) << 16 >> 16, index = Math.min(data[at + 2], 88);

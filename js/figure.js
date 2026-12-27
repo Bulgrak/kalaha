@@ -16,7 +16,9 @@ export class Figure {
     // What it says when it is clicked and has said nothing else before.
     this.answers = data.records('TRC ', kind.tables, 5).map(([weight, , , behaviour]) => ({ weight, behaviour }));
     this.gestures = kind.gestures.map((number) => kind.behaviours * 1000 + number);
-    this.busy = null;         // what it is doing: { pose at the end, timer, sounds, done }
+    this.busy = null;         // what it is doing: { pose and last picture at the end, timer, done }
+    this.voice = null;        // the sound that it has made last
+    this.speaksUntil = 0;
     this.rest();
   }
 
@@ -30,7 +32,7 @@ export class Figure {
   // Does something, and calls done() after it. choice: which of the animations to take, where that isn't left to
   // chance. cue() is called at the word that others wait for.
   perform(behaviour, { choice, cue = () => {}, done = () => {} } = {}) {
-    this.finish();
+    if (this.busy) this.finish();
     const all = this.ways.get(behaviour);
     if (!all) { done(); return; }           // some behaviours mean: do nothing
     const here = all.filter(({ from }) => from === this.pose), way = oneOf(here.length ? here : all);
@@ -38,7 +40,7 @@ export class Figure {
     const numbers = [chosen.number], change = this.changes.get(this.pose + '>' + way.from);
     if (!here.length && change) numbers.unshift(oneOf(change));
     const frames = numbers.flatMap((number) => this.data.animation(number));
-    this.busy = { pose: way.to, last: frames[frames.length - 1].parts, sounds: [], done, timer: null };
+    this.busy = { pose: way.to, last: frames[frames.length - 1].parts, done, timer: null };
     this.show(frames, 0, cue);
   }
 
@@ -50,24 +52,44 @@ export class Figure {
 
   show(frames, i, cue) {
     const { busy } = this;
-    if (i === frames.length) { this.finish(); return; }
+    if (i === frames.length) { this.end(); return; }
     const { ms, sound, parts } = frames[i];
     this.shown = parts;
-    if (sound) busy.sounds.push(this.sound.play(sound));
+    if (sound) this.speak(sound);
     busy.timer = this.clock.after(ms, () => this.show(frames, i + 1, cue));
     if (frames[i].cue) cue();
   }
 
-  // Ends what it is doing, also when that isn't over yet. The last picture stays until it does something else.
-  finish() {
+  // Many sounds are longer than what is left of their animation. They go on after it, until the figure makes another.
+  speak(number) {
+    this.hush();
+    this.voice = this.sound.play(number);
+    this.speaksUntil = this.clock.now + this.data.soundLength(number);
+  }
+
+  // Whether one can still hear it.
+  get speaks() { return this.clock.now < this.speaksUntil; }
+
+  // It has done what it was doing. The last picture stays until it does something else.
+  end() {
     const { busy } = this;
-    if (!busy) return;
     this.busy = null;
     busy.timer();
-    for (const sound of busy.sounds) sound.stop();
     this.pose = busy.pose;
     this.shown = busy.last;
     busy.done();
+  }
+
+  // The same at once, even if that wasn't over yet. Nothing is to be heard of it any more.
+  finish() {
+    this.hush();
+    if (this.busy) this.end();
+  }
+
+  hush() {
+    if (this.voice) this.voice.stop();
+    this.voice = null;
+    this.speaksUntil = 0;
   }
 
   // The pictures to draw now, from back to front.

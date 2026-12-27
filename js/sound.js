@@ -7,6 +7,7 @@ export class Sound {
     this.data = data;
     this.context = null;
     this.buffers = new Map();   // the last ones used are at the end
+    this.playing = new Set();   // what can be heard now
   }
 
   // Browsers only let a page make sounds after a tap or a key, so this has to be called from one.
@@ -32,8 +33,16 @@ export class Sound {
     source.loop = again;
     source.connect(this.output);
     source.start();
-    return { stop() { try { source.stop(); } catch { /* it is over already */ } } };
+    const { playing } = this, one = {
+      stop() { playing.delete(one); try { source.stop(); } catch { /* it is over already */ } },
+    };
+    source.onended = () => playing.delete(one);
+    playing.add(one);
+    return one;
   }
+
+  // Nothing is to be heard any more.
+  silence() { for (const one of [...this.playing]) one.stop(); }
 
   buffer(number) {
     let buffer = this.buffers.get(number);

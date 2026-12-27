@@ -1,7 +1,7 @@
 // Reads TOUCAN.ELF, the file with all pictures, animations, sounds and tables of the game. AGENTS.md
 // describes the format. The file is kept in pieces, and only the ones a game needs are loaded.
 
-import { decodeWav } from './wav.js';
+import { decodeWav, lengthOfWav } from './wav.js';
 
 export const PIECE = 1 << 20;
 
@@ -168,6 +168,12 @@ export class GameData {
   sound(number) {
     const { at, length } = this.entry('IMA ', number);
     return decodeWav(this.bytes(at, length));
+  }
+
+  // How long a sound is, in ms.
+  soundLength(number) {
+    const { at, length } = this.entry('IMA ', number);
+    return lengthOfWav(this.bytes(at, length));
   }
 
   // The numbers in one of the tables that say who does what when. They are the other way round (big-endian).

@@ -179,14 +179,14 @@ export class Kalaha extends Game {
     return kind === 'button' || kind === 'counter' || kind === 'figure' || (kind === 'place' && this.mayPlay(name));
   }
 
-  // Nobody can make a move before everything on the board is where it belongs.
+  // Nobody can make a move before everything on the board is where it belongs, or when the game has been saved.
   mayPlay(place) {
-    return this.isGoing && this.stage !== 'opponent' && !this.director.moving
+    return this.isGoing && !this.leaving && this.stage !== 'opponent' && !this.director.moving
       && playable(this.match.position).includes(place);
   }
 
   click(target) {
-    if (target.kind === 'counter' && !this.leaving) this.counter.toggle(); else super.click(target);
+    if (target.kind === 'counter' && !this.isAtDoor) this.counter.toggle(); else super.click(target);
   }
 
   // place: a hole, a store, or null.
