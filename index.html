@@ -14,7 +14,16 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="style.css">
-  <script type="module" src="js/main.js"></script>
+  <!-- The page has moved. Whoever comes here with a browser is sent on to the new address. Started from the home screen,
+       it goes on here: for each page there, an iPhone keeps what it has stored on its own, so the CD's data and the
+       saved games can't move along. -->
+  <link rel="canonical" href="https://bulgrak.github.io/strategispil/">
+  <script>
+    if (navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches) {
+      addEventListener('DOMContentLoaded', () => import('./js/main.js'));
+    } else location.replace('/strategispil/' + location.search);
+  </script>
+  <style>.tip a { color: inherit; overflow-wrap: anywhere; }</style>
 </head>
 <body>
   <!-- data-when: in which states of the page something is shown. See main.js. -->
@@ -29,6 +38,9 @@
       </header>
       <div>
         <div data-when="cd" hidden>
+          <p class="tip">Spillet har fået en ny adresse:
+            <a href="https://bulgrak.github.io/strategispil/" target="_blank">bulgrak.github.io/strategispil</a>. Åbn den i
+            browseren i stedet, og føj den til hjemmeskærmen.</p>
           <p>Spil Mølle, Go-Moku og Kalaha med billeder og lyde fra din egen cd. Vælg en kopi af cd'en (en
             .iso-fil), eller filen <b>TOUCAN.ELF</b> i cd'ens mappe <b>DATA</b>.
             <span id="once">Det skal kun gøres én gang, og filen bliver på din enhed.</span></p>
@@ -47,6 +59,10 @@
             <button id="fullscreen" hidden>Fuld skærm</button>
             <button id="remove">Fjern cd'ens data</button>
           </p>
+          <p class="tip">Spillet har fået en ny adresse:
+            <a href="https://bulgrak.github.io/strategispil/" target="_blank">bulgrak.github.io/strategispil</a>. Du kan godt
+            spille videre her, men nye udgaver kommer kun der. Åbn den i browseren, og føj den til hjemmeskærmen. På en
+            iPhone eller iPad skal du så vælge filen igen, og gemte spil følger ikke med.</p>
         </div>
         <p id="problem" role="alert"></p>
         <p id="sizes" hidden></p>
