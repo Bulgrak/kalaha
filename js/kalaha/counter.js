@@ -1,7 +1,7 @@
 // The two displays in the lower corners, which show how many stones are in the stores. The tag in the right corner
 // opens and closes them.
 
-const TAG = { picture: 102601, x: 596, y: 446 };
+export const TAG = { picture: 102601, x: 596, y: 446 };
 const SIDES = [                          // player 0's display, then player 1's
   { open: 23004, close: 23005, tens: 541, ones: 572 },
   { open: 23002, close: 23003, tens: 35, ones: 66 },

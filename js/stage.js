@@ -10,13 +10,14 @@ export class Stage {
   }
 
   // Draws a background and on top of it the parts of a list, from back to front: { picture, x, y }, and from
-  // and width where only some columns of the picture are wanted. Returns whether the picture has changed.
+  // and width where only some columns of the picture are wanted. A picture can also be something that draws itself
+  // over what is there already, such as a magnifying glass; then it needs no place. Returns whether something is new.
   draw(background, list) {
     if (this.shown && this.background === background && same(this.shown, list)) return false;
     this.background = background;
     this.shown = list;
     this.pixels.set(this.whole(background));
-    for (const part of list) this.put(part);
+    for (const part of list) if (part.picture.draw) part.picture.draw(this.pixels); else this.put(part);
     return true;
   }
 
@@ -30,8 +31,9 @@ export class Stage {
     return this.keptPixels;
   }
 
-  put({ picture, x, y, from = 0, width }) {
-    const { width: row, height, pixels, colors } = this.data.picture(picture), to = this.pixels;
+  put({ picture, x: putX, y: putY, from = 0, width }) {
+    const { width: row, height, pixels, colors, ...own } = this.data.picture(picture), to = this.pixels;
+    const x = putX + own.x, y = putY + own.y;
     const left = Math.max(0, -x), right = Math.min(width || row, WIDTH - x);
     const top = Math.max(0, -y), bottom = Math.min(height, HEIGHT - y);
     for (let line = top; line < bottom; line++) {
@@ -49,9 +51,9 @@ function same(one, other) {
     && part.x === other[i].x && part.y === other[i].y && part.from === other[i].from);
 }
 
-// Whether a picture that is drawn at x, y has a visible pixel at the point.
+// Whether a picture that is put at x, y has a visible pixel at the point.
 export function covers(data, { picture, x, y }, pointX, pointY) {
-  const { width, height, pixels } = data.picture(picture);
-  const column = Math.floor(pointX - x), row = Math.floor(pointY - y);
+  const { width, height, pixels, ...own } = data.picture(picture);
+  const column = Math.floor(pointX - x - own.x), row = Math.floor(pointY - y - own.y);
   return column >= 0 && column < width && row >= 0 && row < height && pixels[row * width + column] !== 0;
 }

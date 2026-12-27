@@ -22,26 +22,61 @@ export function readSteps(data, numbers) {
     after: record[10],           // comes only right after this behaviour
     who: record[11],             // 1: only for beginners, 2: only for experts
     stage: record[12],           // the place in the chain, as a bit
+    counts: record[13] === 1,    // for how often the event has come, see post()
   }));
 }
+
+// Some of the teacher's steps are signs: that she has something to say about an event. The table with this number says
+// what that is. She says it when she is clicked.
+export function readSigns(data, number) {
+  return data.records('TCR ', number, 10).map((record) => ({
+    event: record[1], weight: record[2], sign: record[5], words: record[6], counts: record[8] === 1,
+  }));
+}
+
+// A step that isn't in the tables. Nothing follows it.
+const single = (behaviour) => ({ event: null, behaviour, loud: true });
 
 export class Director {
   // actors: who carries out the behaviours, by the first digits of their numbers: { 300: a figure, 1205: the board }.
   // They have perform(behaviour, details) and finish(). The board, where steps leave something behind, also has
-  // settle(behaviour, details), which does the same at once. expert(): whether an expert plays.
-  constructor(clock, steps, actors, expert) {
-    Object.assign(this, { clock, steps, actors, expert });
+  // settle(behaviour, details), which does the same at once. Those that can be clicked have mayRepeat(behaviour) and
+  // answers. expert(): whether an expert plays. signs: what the teacher has to say, see readSigns.
+  constructor(clock, steps, actors, expert, signs = []) {
+    Object.assign(this, { clock, steps, actors, expert, signs });
     this.queue = [];          // events that wait
     this.chain = null;        // the chain that runs
     this.interrupted = null;  // a chain that goes on later
+    this.words = new Map();   // what somebody says when he is clicked: actor: { first, details }
   }
 
-  // Reports an event. details: what the actors need to know, such as the move. opening: a behaviour that comes
-  // before what the tables say.
-  post(event, priority, details = {}, opening = null) { this.queue.push({ event, priority, details, opening }); }
+  // Reports an event. details: what the actors need to know, such as the move. One of them is for the director:
+  // counted() is called after each step that counts, unless that has been cut short. first: the step to begin with,
+  // instead of one that is drawn by lot.
+  post(event, priority, details = {}, first = null) {
+    const { queue } = this;
+    // After a move or a click, nobody wants to hear any more what was still to be said before it.
+    if (priority !== TALK) while (queue.length && queue[queue.length - 1].priority !== MOVE) queue.pop();
+    queue.push({ event, priority, details, first });
+  }
 
   // Lets somebody do one thing.
-  say(behaviour, priority) { this.post(null, priority, {}, behaviour); }
+  say(behaviour, priority, details = {}) { this.post(null, priority, details, single(behaviour)); }
+
+  // Somebody has been clicked. All are quiet, and he says again what he has said last. What follows it in the tables
+  // comes again, too. If he has said nothing yet, he says one of his phrases, and stays with that one.
+  ask(actor) {
+    this.hush();
+    if (!this.words.has(actor)) {
+      const { behaviour } = byWeight(actor.answers, ({ weight }) => weight);
+      this.words.set(actor, { first: single(behaviour), details: {} });
+    }
+    const { first, details } = this.words.get(actor);
+    this.post(first.event, ANSWER, details, first);
+  }
+
+  // After a move, nobody says again what he has said before it.
+  forget() { this.words.clear(); }
 
   get idle() { return !this.chain && !this.interrupted && !this.queue.length; }
 
@@ -91,15 +126,15 @@ export class Director {
     for (const item of this.queue.splice(0)) if (item.priority === MOVE) this.settle(this.begin(item));
   }
 
-  begin({ event, priority, details, opening }) {
-    return { priority, details, steps: this.plan(event, opening), next: 0, running: new Map(), started: 0, cued: -1 };
+  begin({ event, priority, details, first }) {
+    return { priority, details, steps: this.plan(event, first), next: 0, running: new Map(), started: 0, cued: -1 };
   }
 
   // Draws the steps of a chain by lot. That is done before it starts.
-  plan(event, opening) {
-    const steps = opening === null ? [] : [{ behaviour: opening, loud: true }], player = this.expert() ? 2 : 1;
+  plan(event, first) {
+    const steps = first ? [first] : [], player = this.expert() ? 2 : 1;
     const own = this.steps.filter((step) => step.event === event);
-    let stage = steps.length, used = steps.length;         // the opening takes the place of the first stage
+    let { stage, group: used } = first || { stage: 0, group: 0 };
     for (;;) {
       const next = stage ? stage * 2 : 1, there = own.filter((step) => step.stage & next);
       if (!there.length) return steps;
@@ -124,13 +159,27 @@ export class Director {
     chain.next++;
     chain.started = this.clock.now;
     chain.running.set(actor, step);
+    if (actor.mayRepeat) this.remember(actor, step, chain);
     actor.perform(step.behaviour, {
       ...chain.details,
       // At a cue (somebody says the word that the next step belongs to), the next step comes at once.
       cue: () => { chain.cued = chain.next; },
-      done: () => { chain.running.delete(actor); },
+      done: () => {
+        const isOver = chain.running.delete(actor);        // otherwise it was cut short
+        if (isOver && step.counts && chain.details.counted) chain.details.counted();
+      },
     });
     return true;
+  }
+
+  // Keeps what somebody says, for a click on him. After a sign, that is what the sign was for. Otherwise, gestures
+  // don't count. The chain goes on from there as it has the first time.
+  remember(actor, step, { steps, details }) {
+    const meant = this.signs.filter(({ event, sign }) => event === step.event && sign === step.behaviour);
+    if (!meant.length && !actor.mayRepeat(step.behaviour)) return;
+    const { words, counts } = meant.length ? byWeight(meant, ({ weight }) => weight) : step;
+    const group = steps.slice(0, steps.indexOf(step) + 1).reduce((used, one) => used | one.group, 0);
+    this.words.set(actor, { first: { ...step, behaviour: words || step.behaviour, counts, group }, details });
   }
 
   isDue(chain, step) {
@@ -144,14 +193,19 @@ export class Director {
   interrupt() {
     const { chain } = this;
     this.chain = null;
-    if (chain.priority === MOVE) this.settle(chain);
-    else for (const actor of [...chain.running.keys()]) actor.finish();
+    if (chain.priority === MOVE) this.settle(chain); else this.cutShort(chain);
     if (chain.priority === TALK) this.interrupted = chain;
+  }
+
+  cutShort({ running }) {
+    const actors = [...running.keys()];
+    running.clear();
+    for (const actor of actors) actor.finish();
   }
 
   // Carries out the rest of a chain at once. Only what changes the board matters then.
   settle(chain) {
-    for (const actor of [...chain.running.keys()]) actor.finish();
+    this.cutShort(chain);
     for (const step of chain.steps.slice(chain.next)) {
       const actor = this.actorOf(step);
       if (actor.settle) actor.settle(step.behaviour, chain.details);

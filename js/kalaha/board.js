@@ -2,7 +2,8 @@
 // how a move goes. The board shows it when its turn has come (see director.js), so it can be a little behind.
 
 import { below } from '../chance.js';
-import { hop, lengthOf, pause, placeOn, slide, sowing, toStore } from './flights.js';
+import { lengthOf, pause, placeOn } from '../ways.js';
+import { hop, slide, sowing, toStore } from './flights.js';
 import { placeInHole, placeInStore } from './places.js';
 import { HOLES, STORES, isStore, opposite, ownerOf } from './rules.js';
 import { MANY } from './scenes.js';
@@ -240,7 +241,7 @@ export class Board {
     ];
   }
 
-  // The part in front of them: flying stones, which have no shadow, and holes that light up.
+  // The part in front of them: flying stones, which have no shadow, holes that light up, and the displays.
   front() {
     const { now } = this.clock;
     return [
@@ -254,6 +255,7 @@ export class Board {
           picture: SPARKLES[Math.min(i, SPARKLES.length - 1)], x: x - SPARKLE.width / 2, y: y - SPARKLE.height / 2,
         };
       }),
+      ...this.counter.parts(),
     ];
   }
 

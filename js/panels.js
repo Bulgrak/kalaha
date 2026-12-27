@@ -1,12 +1,13 @@
 // The stone slabs with buttons that appear over the board: the choices before a game, and the question whether to
-// save it.
+// save it. What they look like is different in each game, see panel.js there.
 
-const HIGH = 29, SLACK = 9;            // the height of a button, and how far beside it a click still counts
+const SLACK = 9;                       // how far beside a button a click still counts
 
-// A button's picture shows it three times side by side: as usual, pressed, and grey.
-class Panel {
-  constructor(data, { picture, x, y, buttons }) {
-    Object.assign(this, { picture, x, y, pressed: null });
+// look: { picture, x, y, high, buttons: [{ name, picture, x, y }] }, high being the height of a button. A button's
+// picture shows it three times side by side: as usual, pressed, and grey.
+export class Panel {
+  constructor(data, { picture, x, y, high, buttons }) {
+    Object.assign(this, { picture, x, y, high, pressed: null });
     this.buttons = buttons.map((button) => ({
       ...button, width: Math.floor(data.picture(button.picture).width / 3),
     }));
@@ -14,7 +15,7 @@ class Panel {
 
   buttonAt(x, y) {
     const button = this.buttons.find((one) => x >= this.x + one.x - SLACK && x < this.x + one.x + one.width + SLACK
-      && y >= this.y + one.y - SLACK && y < this.y + one.y + HIGH + SLACK);
+      && y >= this.y + one.y - SLACK && y < this.y + one.y + this.high + SLACK);
     return button ? button.name : null;
   }
 
@@ -41,81 +42,55 @@ class Panel {
   }
 }
 
-const BALL = { picture: 22043, size: 20 };         // shown twice side by side: not chosen, chosen
-const MARKER = { picture: 22044, y: 31, width: 12 };
-
-// The three fields of the panel, with the places of what one can choose there. A finger needn't hit them: the
-// nearest one counts.
-const LEVEL = { left: 28, top: 13, right: 428, bottom: 123, x: [77, 97, 116, 135, 154, 190, 227, 265, 315, 363] };
-const MODE = { left: 28, top: 132, right: 213, bottom: 223, x: 47, y: [161, 195], values: [true, false] };
-const EACH = { left: 243, top: 132, right: 428, bottom: 223, x: [266, 301, 335, 369, 403], y: 180, least: 3 };
-
-const isIn = ({ left, top, right, bottom }, x, y) => x >= left && x < right && y >= top && y < bottom;
-
-function nearest(places, value) {
-  const away = places.map((place) => Math.abs(place - value));
-  return away.indexOf(Math.min(...away));
-}
-
-// The choices before a game of Kalaha. choice: { level, each, expert }; it is changed by clicks.
-export class KalahaPanel extends Panel {
-  constructor(data, choice) {
-    super(data, {
-      picture: 22039, x: 91, y: 105,
-      buttons: [
-        { name: 'cancel', picture: 22040, x: 16, y: 230 },
-        { name: 'two', picture: 22041, x: 157, y: 230 },
-        { name: 'computer', picture: 22042, x: 309, y: 230 },
-      ],
-    });
-    this.choice = choice;
-    this.sliding = false;            // whether a finger moves the marker of the level
+// The choices before a game. choice: { level, expert, ... }; it is changed by clicks.
+//
+// look also has lamp: { picture, width, height }, a picture that shows a lamp twice side by side, dark and lit; and
+// fields: [{ name, area: [left, top, right, bottom], values, places, marker }]. values: what one can choose there.
+// places: where the lamp of each value is, by its upper left corner. A finger needn't hit it: the nearest one counts.
+// marker: for the level, a picture { picture, width, height } that slides from place to place, instead of lamps.
+export class ChoicePanel extends Panel {
+  constructor(data, look, choice) {
+    super(data, look);
+    Object.assign(this, { lamp: look.lamp, fields: look.fields, choice });
+    this.sliding = null;               // the field whose marker follows the finger
   }
 
   press(x, y) {
     super.press(x, y);
-    if (this.held) return;
-    const left = x - this.x, top = y - this.y;
-    if (isIn(MODE, left, top)) this.choice.expert = MODE.values[nearest(MODE.y, top)];
-    if (isIn(EACH, left, top)) this.choice.each = EACH.least + nearest(EACH.x, left);
-    this.sliding = isIn(LEVEL, left, top);
-    this.slide(x);
+    const field = this.held ? null : this.fieldAt(x, y);
+    this.sliding = field && field.marker ? field : null;
+    if (field) this.pick(field, x, y);
   }
 
-  move(x, y) { super.move(x, y); this.slide(x); }
+  move(x, y) { super.move(x, y); if (this.sliding) this.pick(this.sliding, x, y); }
 
-  release() { this.sliding = false; return super.release(); }
+  release() { this.sliding = null; return super.release(); }
 
-  slide(x) { if (this.sliding) this.choice.level = nearest(LEVEL.x, x - this.x) + 1; }
+  invites(x, y) { return super.invites(x, y) || this.fieldAt(x, y) !== null; }
 
-  invites(x, y) {
-    return super.invites(x, y) || [LEVEL, MODE, EACH].some((field) => isIn(field, x - this.x, y - this.y));
+  fieldAt(x, y) {
+    const [across, down] = [x - this.x, y - this.y];
+    return this.fields.find(({ area: [left, top, right, bottom] }) => across >= left && across < right
+      && down >= top && down < bottom) || null;
+  }
+
+  pick({ name, values, places, marker }, x, y) {
+    const { width, height } = marker || this.lamp;
+    const away = places.map(([left, top]) => Math.hypot(this.x + left + width / 2 - x, this.y + top + height / 2 - y));
+    this.choice[name] = values[away.indexOf(Math.min(...away))];
   }
 
   parts() {
-    const { level, each, expert } = this.choice, half = BALL.size / 2;
-    const ball = (x, y, chosen) => ({
-      picture: BALL.picture, x: this.x + x - half, y: this.y + y - half,
-      from: chosen ? BALL.size : 0, width: BALL.size,
-    });
-    return [
-      ...super.parts(),
-      ...MODE.values.map((value, i) => ball(MODE.x, MODE.y[i], value === expert)),
-      ...EACH.x.map((x, i) => ball(x, EACH.y, EACH.least + i === each)),
-      { picture: MARKER.picture, x: this.x + LEVEL.x[level - 1] - MARKER.width / 2, y: this.y + MARKER.y },
-    ];
+    const { lamp, choice } = this;
+    return [...super.parts(), ...this.fields.flatMap(({ name, values, places, marker }) => {
+      const chosen = values.indexOf(choice[name]);
+      if (marker) return { picture: marker.picture, x: this.x + places[chosen][0], y: this.y + places[chosen][1] };
+      return places.map(([x, y], i) => ({
+        picture: lamp.picture, x: this.x + x, y: this.y + y, from: i === chosen ? lamp.width : 0, width: lamp.width,
+      }));
+    })];
   }
 }
 
-export class SavePanel extends Panel {
-  constructor(data) {
-    super(data, {
-      picture: 22045, x: 120, y: 184,
-      buttons: [
-        { name: 'cancel', picture: 22046, x: 15, y: 71 },
-        { name: 'discard', picture: 22078, x: 160, y: 71 },
-        { name: 'save', picture: 22047, x: 278, y: 71 },
-      ],
-    });
-  }
-}
+// The levels from 1 to 10, and the places of a marker for them.
+export const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];

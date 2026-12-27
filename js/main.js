@@ -1,17 +1,33 @@
-// The page around the game: takes the player's CD, starts the game, and passes on time, fingers, mouse and keys.
+// The page around the games: takes the player's CD, starts a game, and passes on time, fingers, mouse and keys.
 
 import { NotTheGame, findGameData } from './cd.js';
 import { Clock } from './clock.js';
 import { GameData } from './gamedata.js';
+import { chooseHole } from './kalaha/computer.js';
 import { Kalaha, hasKalaha, loadKalaha } from './kalaha/game.js';
-import { think } from './kalaha/think.js';
+import { Menu, loadMenu } from './menu.js';
+import { chooseMove } from './moelle/computer.js';
+import { Moelle, hasMoelle, loadMoelle } from './moelle/game.js';
 import { Screen } from './screen.js';
 import { Sound } from './sound.js';
 import { Stage } from './stage.js';
 import { forgetGameData, keepGameData, storedGameData } from './store.js';
+import { thinkWith } from './think.js';
 
 const LONGEST_STEP = 100;            // ms. While the page is hidden, the game's time stands still
-const MEMORY = 'strategispil.kalaha';
+
+// The games, by the names that they have in the menu, in the HTML, and in what is kept for the next time.
+const GAMES = {
+  moelle: {
+    title: 'Mølle', Game: Moelle, has: hasMoelle, load: loadMoelle, told: {},
+    think: thinkWith(new URL('./moelle/computer-worker.js', import.meta.url), chooseMove),
+  },
+  kalaha: {
+    title: 'Kalaha', Game: Kalaha, has: hasKalaha, load: loadKalaha, told: {},
+    think: thinkWith(new URL('./kalaha/computer-worker.js', import.meta.url), chooseHole),
+  },
+};
+const LAST = 'last';                 // under this name, the page keeps which one was played last
 
 const TEXTS = {
   image: 'Filen er ikke en kopi af cd\'en. Vælg en .iso-fil eller filen TOUCAN.ELF.',
@@ -28,7 +44,8 @@ const TEXTS = {
 
 const element = (id) => document.getElementById(id);
 const canvas = element('picture'), rules = element('rules'), screen = new Screen(canvas);
-export const page = { data: null, stage: null, sound: null, game: null, state: 'opening', before: 0 };
+// game: the game that is shown, or the menu. loads: for each game, the promise that its data is there.
+export const page = { data: null, stage: null, sound: null, game: null, loads: {}, state: 'opening', before: 0 };
 
 // --- the start page
 
@@ -56,7 +73,7 @@ async function takeFile(file) {
   try {
     const source = await findGameData(file), data = await GameData.from(source);
     if (!data.isWhole) throw new NotTheGame('incomplete');
-    if (!hasKalaha(data)) throw new NotTheGame('cd');
+    if (!Object.values(GAMES).every(({ has }) => has(data))) throw new NotTheGame('cd');
     try {
       await keepGameData(source, (done) => { element('progress').value = done; });
     } catch (error) { console.error(error); problem = TEXTS.notKept; }
@@ -68,28 +85,60 @@ async function takeFile(file) {
 }
 
 async function prepare(data, problem) {
-  await loadKalaha(data);
-  Object.assign(page, { data, stage: new Stage(data), sound: new Sound(data) });
-  openGame(problem);
+  Object.assign(page, { data, stage: new Stage(data), sound: new Sound(data), loads: {} });
+  await openStart(problem);
+  for (const name of Object.keys(GAMES)) load(name).catch(console.error);        // so that nobody has to wait later
 }
 
-// Shows the board behind the start page, as it is after the last game.
-function openGame(problem) {
-  const { data, sound } = page;
-  page.game = new Kalaha({ data, clock: new Clock(), sound, think, memory, leave: openGame, showRules });
-  element('play').textContent = page.game.isGoing ? 'Fortsæt spillet' : 'Spil Kalaha';
+function load(name) {
+  if (!page.loads[name]) page.loads[name] = GAMES[name].load(page.data);
+  return page.loads[name];
+}
+
+// Opens the start page. Behind it, one sees the last game, if it is still going on, or else the menu.
+async function openStart(problem) {
+  const last = recall(LAST) || 'kalaha', { match } = recall(last) || {}, isGoing = Boolean(match) && !match.over;
+  await loadMenu(page.data);
+  if (isGoing) await openGame(last); else openMenu();
+  element('play').textContent = isGoing ? 'Fortsæt spillet' : 'Spil';
+  element('choose').hidden = !isGoing;
   draw();
   show('ready', problem);
 }
 
-const memory = {
-  load() {
-    try { return JSON.parse(localStorage.getItem(MEMORY)); } catch { return null; }
-  },
-  save(value) {
-    try { localStorage.setItem(MEMORY, JSON.stringify(value)); } catch (error) { console.error(error); }
-  },
-};
+function openMenu() {
+  page.game = new Menu({
+    data: page.data, games: Object.keys(GAMES),
+    choose: (name) => openGame(name).then(() => page.game.begin()).catch(giveUp),
+    leave: () => openStart().catch(giveUp),
+  });
+  canvas.setAttribute('aria-label', 'Menu');
+}
+
+async function openGame(name) {
+  const { data, sound } = page, { title, Game, think, told } = GAMES[name];
+  await load(name);
+  page.game = new Game({
+    data, clock: new Clock(), sound, think, told, leave: openMenu, showRules: () => showRules(name),
+    memory: { load: () => recall(name), save: (value) => keep(name, value) },
+  });
+  keep(LAST, name);
+  canvas.setAttribute('aria-label', title);
+}
+
+// The data can't be read any more.
+function giveUp(error) {
+  console.error(error);
+  show('cd', TEXTS.unreadable);
+}
+
+function recall(name) {
+  try { return JSON.parse(localStorage.getItem('strategispil.' + name)); } catch { return null; }
+}
+
+function keep(name, value) {
+  try { localStorage.setItem('strategispil.' + name, JSON.stringify(value)); } catch (error) { console.error(error); }
+}
 
 // The choice is only forgotten when the next one begins, so that the same file can be chosen again. Before that, a
 // phone could throw away its copy of the file while it is being read.
@@ -183,13 +232,16 @@ document.querySelector('#start img').addEventListener('click', () => { telling =
 
 // --- the game
 
-element('play').addEventListener('click', () => {
+element('play').addEventListener('click', play);
+element('choose').addEventListener('click', () => { openMenu(); play(); });
+
+function play() {
   page.sound.start();
   page.before = performance.now();
   show('playing');
   page.game.begin();
   requestAnimationFrame(frame);
-});
+}
 
 function frame(now) {
   if (page.state !== 'playing') return;
@@ -206,7 +258,8 @@ function draw() {
   if (stage.draw(game.background, game.parts())) screen.show(stage.pixels);
 }
 
-function showRules() {
+function showRules(name) {
+  for (const part of rules.querySelectorAll('[data-game]')) part.hidden = part.dataset.game !== name;
   page.sound.pause();
   rules.showModal();
   rules.scrollTop = 0;
@@ -224,8 +277,8 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('pointerdown', (event) => {
   if (page.state !== 'playing' || !event.isPrimary || event.button !== 0) return;
   canvas.setPointerCapture(event.pointerId);
-  const { x, y } = screen.place(event);
-  page.game.press(x, y);
+  const { x, y, slack } = screen.place(event);
+  page.game.press(x, y, slack);
 });
 canvas.addEventListener('pointermove', (event) => {
   if (page.state !== 'playing' || !event.isPrimary) return;

@@ -59,6 +59,9 @@ export function placeFor(width, height, free, beside = 0) {
   };
 }
 
+// How far off a finger may be, in points. The mouse and a pen are exact.
+const SLACK = 12;
+
 export class Screen {
   // canvas: where to show the picture. Its parent fills the window, and its padding is what has to be left free.
   constructor(canvas) {
@@ -144,9 +147,12 @@ export class Screen {
     }
   }
 
-  // The place in the game's picture under a finger or the mouse.
-  place({ clientX, clientY }) {
+  // The place in the game's picture under a finger or the mouse, and how far off that may be, all in its pixels.
+  place({ clientX, clientY, pointerType }) {
     const { left, top, width, height } = this.canvas.getBoundingClientRect();
-    return { x: (clientX - left) * WIDTH / width, y: (clientY - top) * HEIGHT / height };
+    return {
+      x: (clientX - left) * WIDTH / width, y: (clientY - top) * HEIGHT / height,
+      slack: pointerType === 'touch' ? SLACK * WIDTH / width : 0,
+    };
   }
 }

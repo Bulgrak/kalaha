@@ -3,7 +3,7 @@
 // player 0. Each condition returns null, or which holes are to light up: first some holes, then perhaps others.
 
 import { HOLES, STORES, emptySide, opposite, play, playable, totals } from './rules.js';
-import { below, byWeight } from '../chance.js';
+import { Hints } from '../hints.js';
 
 const CHILD = 0, OPPONENT = 1;
 
@@ -121,6 +121,8 @@ const BEFORE = {
   300035: (stones) => firstOf(HOLES[OPPONENT], (hole) => (
     stones[hole] === 0 && stones[opposite(hole)] > 1
       && !movesOf(stones, OPPONENT).some((move) => lastPlace(move) === hole) ? light([opposite(hole)]) : null)),
+  // Never comes, as its condition can't be true. It is here because the program may begin with it, see hints.js.
+  300036: () => null,
   // Playing a hole makes it possible to capture into it.
   300037: (stones) => firstOf(movesOf(stones, CHILD), (one) => (
     !one.again && captures(stonesAfter(one), CHILD).some((two) => lastPlace(two) === one.hole)
@@ -201,42 +203,13 @@ const AFTER = {
   },
 };
 
-// One for each game.
-export class Teacher {
-  // tables: the number of the first of the teacher's own tables.
-  constructor(data, level, tables) {
-    this.rules = data.records('teb ', 23200 + level, 9).map(([when, event, order, , partner, limits]) => ({
-      event, partner, beforeMove: when !== 0, check: (when === 0 ? AFTER : BEFORE)[event],
-      importance: order >> 16, chance: order & 0xFFFF, left: limits >> 16,      // times in a game
-    })).filter(({ check }) => check).sort((a, b) => a.importance - b.importance);
-    // How she shows that she has something to say, and what it is.
-    this.sayings = data.records('TCR ', tables + level - 1, 10)
-      .map(([, event, weight, , , sign, words]) => ({ event, weight, sign, words }));
-    this.last = null;
-  }
+export class Teacher extends Hints {
+  constructor(data, level, told) { super(data, 23200 + level, { before: BEFORE, after: AFTER }, told); }
 
-  // Returns null, or the most important thing to say: { event, first, second, sign, words }.
-  before(stones) {
-    const found = this.find(true, stones);
-    const sayings = found ? this.sayings.filter(({ event }) => event === found.event) : [];
-    return sayings.length ? { ...found, ...byWeight(sayings, ({ weight }) => weight) } : null;
-  }
+  // Both return null, or the most important thing to say: { event, first, second }. told: how often each hint has come
+  // in this game.
+  before(stones, told) { return this.find(false, stones, told); }
 
-  // what: { before, now, move, inARow }, see AFTER. Returns null or { event, first, second }.
-  after(what) { return this.find(false, what); }
-
-  find(beforeMove, what) {
-    const { last } = this;
-    this.last = null;
-    for (const rule of this.rules) {
-      if (rule.beforeMove !== beforeMove || !rule.left || below(100) >= rule.chance) continue;
-      // Two rules are partners: one says before a capture what the other says after it. Once is enough.
-      const holes = rule.partner === last ? null : rule.check(what);
-      if (!holes) continue;
-      rule.left--;
-      this.last = rule.event;
-      return { event: rule.event, ...holes };
-    }
-    return null;
-  }
+  // what: { before, now, move, inARow }, see AFTER.
+  after(what, told) { return this.find(true, what, told); }
 }

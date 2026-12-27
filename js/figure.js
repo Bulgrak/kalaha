@@ -13,17 +13,18 @@ export class Figure {
     // What it does by itself every now and then. The first one is blinking.
     this.habits = data.records('TRR ', kind.tables, 7)
       .map(([, loud, behaviour, least, more]) => ({ loud: loud === 1, behaviour, least, more }));
-    // What it says when it is clicked and has nothing else to say.
+    // What it says when it is clicked and has said nothing else before.
     this.answers = data.records('TRC ', kind.tables, 5).map(([weight, , , behaviour]) => ({ weight, behaviour }));
+    this.gestures = kind.gestures.map((number) => kind.behaviours * 1000 + number);
     this.busy = null;         // what it is doing: { pose at the end, timer, sounds, done }
     this.rest();
   }
 
-  // Nearly every animation begins and ends with the picture of its pose at rest. The first picture of blinking is
-  // that picture. Where there is no blinking (when the hyena holds up a sign), the last picture stays.
+  // What it looks like before it has done anything: the first picture of its blinking. Many animations end with that
+  // one, but not all.
   rest() {
-    const way = (this.ways.get(this.habits[0].behaviour) || []).find(({ from }) => from === this.pose);
-    if (way) this.shown = this.data.animation(way.animations[0].number)[0].parts;
+    const way = this.ways.get(this.habits[0].behaviour).find(({ from }) => from === this.pose);
+    this.shown = this.data.animation(way.animations[0].number)[0].parts;
   }
 
   // Does something, and calls done() after it. choice: which of the animations to take, where that isn't left to
@@ -37,9 +38,12 @@ export class Figure {
     const numbers = [chosen.number], change = this.changes.get(this.pose + '>' + way.from);
     if (!here.length && change) numbers.unshift(oneOf(change));
     const frames = numbers.flatMap((number) => this.data.animation(number));
-    this.busy = { pose: way.to, sounds: [], done, timer: null };
+    this.busy = { pose: way.to, last: frames[frames.length - 1].parts, sounds: [], done, timer: null };
     this.show(frames, 0, cue);
   }
+
+  // Whether a click lets it do this once more. Some behaviours are only gestures, or words that fit just once.
+  mayRepeat(behaviour) { return !this.gestures.includes(behaviour); }
 
   // Whether it can do something without changing its pose first.
   can(behaviour) { return (this.ways.get(behaviour) || []).some(({ from }) => from === this.pose); }
@@ -54,7 +58,7 @@ export class Figure {
     if (frames[i].cue) cue();
   }
 
-  // Ends what it is doing, also when that isn't over yet.
+  // Ends what it is doing, also when that isn't over yet. The last picture stays until it does something else.
   finish() {
     const { busy } = this;
     if (!busy) return;
@@ -62,7 +66,7 @@ export class Figure {
     busy.timer();
     for (const sound of busy.sounds) sound.stop();
     this.pose = busy.pose;
-    this.rest();
+    this.shown = busy.last;
     busy.done();
   }
 

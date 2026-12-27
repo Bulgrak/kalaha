@@ -86,8 +86,9 @@ export class GameData {
     return entry;
   }
 
-  // Returns { width, height, pixels, colors }: a byte per pixel, and what it means as RGBA. Pixels with
-  // the number 0 are transparent, except in backgrounds.
+  // Returns { width, height, x, y, pixels, colors }: a byte per pixel, and what it means as RGBA. Pixels with the
+  // number 0 are transparent, except in backgrounds. x, y: a few pictures of figures belong that far right of the
+  // place where they are put, and below it.
   picture(number) {
     let picture = this.pictures.get(number);
     if (picture) return picture;
@@ -103,7 +104,10 @@ export class GameData {
         if (++x === row) { x = 0; y++; }
       }
     }
-    picture = { width, height, pixels, colors: this.colors(head.getUint32(48, true)) };
+    picture = {
+      width, height, x: head.getInt16(40, true), y: head.getInt16(42, true), pixels,
+      colors: this.colors(head.getUint32(48, true)),
+    };
     this.pictures.set(number, picture);
     return picture;
   }

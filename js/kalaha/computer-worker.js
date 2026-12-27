@@ -2,4 +2,4 @@
 
 import { chooseHole } from './computer.js';
 
-self.onmessage = ({ data: { position, level, each } }) => { self.postMessage(chooseHole(position, level, each)); };
+self.onmessage = ({ data }) => { self.postMessage(chooseHole(...data)); };

@@ -1,26 +1,28 @@
-// The stone slab with buttons in the upper right corner.
+// The stone slab with buttons in the upper right corner. It is in the same place in each game.
 
-const SLAB = { picture: 23000, x: 577, y: -20 };
-const HIGH = 37;
-// A button's picture shows it three times side by side: as usual, pressed, and grey.
+const SLAB = { x: 577, y: -20 }, HIGH = 37;
+// number: which of the toolbar's pictures it is, counted from the one of the slab. A button's picture shows it three
+// times side by side: as usual, pressed, and grey.
 const BUTTONS = {
-  leave: { picture: 23006, x: 587, y: 7, width: 39 },
-  rules: { picture: 23001, x: 587, y: 48, width: 39 },
-  video: { picture: 23002, x: 587, y: 89, width: 39 },
-  back: { picture: 23003, x: 587, y: 130, width: 20 },
-  forward: { picture: 23004, x: 607, y: 130, width: 20 },
-  play: { picture: 23005, x: 587, y: 171, width: 39 },
+  leave: { number: 6, x: 587, y: 7, width: 39 },
+  rules: { number: 1, x: 587, y: 48, width: 39 },
+  video: { number: 2, x: 587, y: 89, width: 39 },
+  back: { number: 3, x: 587, y: 130, width: 20 },
+  forward: { number: 4, x: 607, y: 130, width: 20 },
+  play: { number: 5, x: 587, y: 171, width: 39 },
 };
 const USUAL = 0, PRESSED = 1, GREY = 2;
-const LIGHT = 22190;                 // is drawn on a button that somebody points to
 const NEAR = 6;                      // how far beside a button a click still counts; fingers aren't exact
 
 export class Toolbar {
-  // may(button): whether it can be used now.
-  constructor({ clock }, may) { Object.assign(this, { clock, may, pressed: null, light: null }); }
+  // may(button): whether it can be used now. slab: the picture of the slab, which those of the buttons follow. light:
+  // the picture that is drawn on a button that somebody points to.
+  constructor({ clock }, may, { slab, light }) {
+    Object.assign(this, { clock, may, slab, light, pressed: null, lit: null });
+  }
 
   // Lets a button light up for a while.
-  pointTo(button, ms) { this.light = { button, until: this.clock.now + ms }; }
+  pointTo(button, ms) { this.lit = { button, until: this.clock.now + ms }; }
 
   // The button at a point of the picture, or null. Grey ones don't count.
   at(x, y) {
@@ -36,14 +38,14 @@ export class Toolbar {
   covers(x, y) { return x >= SLAB.x && y < BUTTONS.play.y + HIGH + NEAR; }
 
   parts() {
-    const parts = [SLAB];
-    for (const [name, { picture, x, y, width }] of Object.entries(BUTTONS)) {
+    const { slab, light, lit } = this, parts = [{ picture: slab, ...SLAB }];
+    for (const [name, { number, x, y, width }] of Object.entries(BUTTONS)) {
       const look = !this.may(name) ? GREY : this.pressed === name ? PRESSED : USUAL;
-      parts.push({ picture, x, y, from: look * width, width });
+      parts.push({ picture: slab + number, x, y, from: look * width, width });
     }
-    if (this.light && this.clock.now < this.light.until) {
-      const { x, y } = BUTTONS[this.light.button];
-      parts.push({ picture: LIGHT, x: x + 1, y: y + 1 });
+    if (lit && this.clock.now < lit.until) {
+      const { x, y } = BUTTONS[lit.button];
+      parts.push({ picture: light, x: x + 1, y: y + 1 });
     }
     return parts;
   }

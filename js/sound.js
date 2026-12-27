@@ -24,11 +24,12 @@ export class Sound {
 
   go() { if (this.context && this.context.state !== 'running') this.context.resume().catch(() => {}); }
 
-  // Returns something with stop().
-  play(number) {
+  // Returns something with stop(). again: whether it goes on and on until then.
+  play(number, { again = false } = {}) {
     if (!this.context || !this.data.has('IMA ', number)) return { stop() {} };
     const source = this.context.createBufferSource();
     source.buffer = this.buffer(number);
+    source.loop = again;
     source.connect(this.output);
     source.start();
     return { stop() { try { source.stop(); } catch { /* it is over already */ } } };

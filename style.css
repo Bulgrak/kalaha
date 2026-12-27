@@ -60,7 +60,12 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--dark);
 
 /* On a phone held sideways, the name goes to the left, so that the button can be seen without scrolling. */
 @media (max-height: 30rem) and (min-width: 34rem) {
-  #start .slab { grid-template-columns: 10rem 1fr; align-items: center; width: min(100%, 42rem); }
+  #start .slab {
+    grid-template-columns: max-content 1fr;
+    column-gap: 1.5rem;
+    align-items: center;
+    width: min(100%, 44rem);
+  }
 }
 
 h1 { margin: .25rem 0 0; font-size: 2.25rem; line-height: 1.1; color: var(--red); }

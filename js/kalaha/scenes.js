@@ -77,11 +77,19 @@ export const MANY = 5;
 
 // The figures. behaviours: the numbers of their behaviours start with this one. pose: the one they start in.
 // animations: the tables with what they can do. tables: those with what they do by themselves, what they say when
-// they are clicked, and, for each level, what they say and do in the game (see director.js).
+// they are clicked, and, for each level, what they say and do in the game (see director.js). gestures: the behaviours
+// that a click doesn't bring again.
 export const FIGURES = {
-  boy: { behaviours: 300, pose: 1, animations: 0x1449, tables: 0x1F99 },
-  hyena: { behaviours: 301, pose: 2, animations: 0x1459, tables: 0x2099 },
-  villager: { behaviours: 302, pose: 1, animations: 0x1469, tables: 0x2199 },
-  animal: { behaviours: 303, pose: 1, animations: 0x1479, tables: 0x2299 },
-  helper: { behaviours: 304, pose: 1, animations: 0x1489, tables: 0x2399 },
+  boy: { behaviours: 300, pose: 1, animations: 0x1449, tables: 0x1F99, gestures: [1, 2, 3, 4, 8, 9, 11, 14, 16, 18] },
+  hyena: {
+    behaviours: 301, pose: 2, animations: 0x1459, tables: 0x2099,
+    gestures: [1, 2, 3, 5, 14, 26, 27, 28, 35, 36, 37, 38, 73, 82],
+  },
+  villager: {
+    behaviours: 302, pose: 1, animations: 0x1469, tables: 0x2199, gestures: [1, 2, 3, 4, 8, 9, 11, 14, 16, 18, 23],
+  },
+  animal: { behaviours: 303, pose: 1, animations: 0x1479, tables: 0x2299, gestures: [1, 2, 3, 4, 9, 11, 14, 16, 18] },
+  helper: {
+    behaviours: 304, pose: 1, animations: 0x1489, tables: 0x2399, gestures: [1, 2, 3, 4, 7, 8, 9, 14, 26, 29, 31],
+  },
 };
